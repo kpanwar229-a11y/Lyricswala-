@@ -43,6 +43,8 @@ const LEGACY_ALL_CATEGORIES_SEED_FLAG = 'my_songs_lyrics_seed_all_categories_v2'
 const SONGS_COLLECTION = 'songs';
 const RHYTHM_LIST_SINGER_MARKER = '__RHYTHM_LIST__';
 const RHYTHM_LIST_TITLE_PREFIX = '__RHYTHM_LIST__::';
+const AD_CONFIG_SINGER_MARKER = '__AD_CONFIG__';
+const AD_CONFIG_TITLE = '__AD_CONFIG__::site';
 
 export function isBundledPreloadedSongId(id: string): boolean {
   return id.startsWith('cat-') || id.startsWith('catalog-') || id.startsWith('starter-');
@@ -90,6 +92,10 @@ export function saveLocalRhythmLists(lists: RhythmSongLists): void {
   } catch {
     // Ignore storage quota issues
   }
+}
+
+function isAdConfigDoc(data: Record<string, unknown>): boolean {
+  return data.singer === AD_CONFIG_SINGER_MARKER || data.title === AD_CONFIG_TITLE;
 }
 
 function loadSpeedFallbackMap(): Record<string, SongSpeed> {
@@ -303,6 +309,10 @@ function partitionSongAndRhythmDocs(
 
   for (const docSnap of docs) {
     const data = docSnap.data();
+    if (isAdConfigDoc(data)) {
+      continue;
+    }
+
     if (isRhythmListDoc(data)) {
       const rhythmId = extractRhythmId(data);
       if (rhythmId) {

@@ -268,6 +268,48 @@ function MySongsLyricsApp() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
+  // Keep canonical URL, og:url, html lang, and optional Google Search Console verification synced for Google SEO
+  useEffect(() => {
+    try {
+      document.documentElement.lang = lang === 'hi' ? 'hi' : 'en';
+      const canonicalHref = `${window.location.origin}${window.location.pathname}`;
+
+      let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+      if (!canonicalLink) {
+        canonicalLink = document.createElement('link');
+        canonicalLink.rel = 'canonical';
+        document.head.appendChild(canonicalLink);
+      }
+      canonicalLink.href = canonicalHref;
+
+      let ogUrlMeta = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+      if (!ogUrlMeta) {
+        ogUrlMeta = document.createElement('meta');
+        ogUrlMeta.setAttribute('property', 'og:url');
+        document.head.appendChild(ogUrlMeta);
+      }
+      ogUrlMeta.content = canonicalHref;
+
+      const verificationToken = (
+        (import.meta as { env?: Record<string, string | undefined> }).env
+          ?.VITE_GOOGLE_SITE_VERIFICATION || ''
+      ).trim();
+      if (verificationToken) {
+        let gscMeta = document.querySelector<HTMLMetaElement>(
+          'meta[name="google-site-verification"]'
+        );
+        if (!gscMeta) {
+          gscMeta = document.createElement('meta');
+          gscMeta.name = 'google-site-verification';
+          document.head.appendChild(gscMeta);
+        }
+        gscMeta.content = verificationToken;
+      }
+    } catch {
+      // Ignore DOM restrictions
+    }
+  }, [lang]);
+
   const [saving, setSaving] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
   const [songPendingDelete, setSongPendingDelete] = useState<Song | null>(null);

@@ -24,6 +24,47 @@ async function startServer() {
   app.disable('x-powered-by');
   app.use(express.json({ limit: '64kb' }));
 
+  const resolvePublicBaseUrl = (req: Request): string => {
+    const configured = (process.env.APP_URL || '').trim().replace(/\/+$/, '');
+    if (configured && /^https?:\/\//i.test(configured)) {
+      return configured;
+    }
+    const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'https';
+    const host = (req.headers['x-forwarded-host'] as string)?.split(',')[0]?.trim() || req.get('host') || '';
+    return host ? `${proto}://${host}` : '';
+  };
+
+  // Search Engine Discovery: robots.txt and sitemap.xml for Google Search Console
+  app.get('/robots.txt', (req: Request, res: Response) => {
+    const baseUrl = resolvePublicBaseUrl(req);
+    const lines = [
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /api/',
+      ...(baseUrl ? ['', `Sitemap: ${baseUrl}/sitemap.xml`] : []),
+      '',
+    ];
+    res.type('text/plain; charset=utf-8').send(lines.join('\n'));
+  });
+
+  app.get('/sitemap.xml', (req: Request, res: Response) => {
+    const baseUrl = resolvePublicBaseUrl(req) || 'https://example.com';
+    const lastMod = new Date().toISOString().slice(0, 10);
+    const xml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      '  <url>',
+      `    <loc>${baseUrl}/</loc>`,
+      `    <lastmod>${lastMod}</lastmod>`,
+      '    <changefreq>daily</changefreq>',
+      '    <priority>1.0</priority>',
+      '  </url>',
+      '</urlset>',
+      '',
+    ].join('\n');
+    res.type('application/xml; charset=utf-8').send(xml);
+  });
+
   // Public Paid PDF Songbook catalog (all 7 categories currently marked Coming Soon until owner uploads PDFs)
   app.get('/api/pdf-bundles', (_req: Request, res: Response) => {
     res.json({
