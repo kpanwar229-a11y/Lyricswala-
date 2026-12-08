@@ -368,6 +368,39 @@ function MySongsLyricsApp() {
     });
   }, [isAdmin, uid, cloudMode, loadingCloud, localSongs, cloudSongs]);
 
+  const syncedRhythmsAttemptedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isAdmin || !uid || cloudMode === 'local' || loadingCloud) return;
+    if (syncedRhythmsAttemptedRef.current === uid) return;
+
+    const unsyncedRhythms = SPECIAL_RHYTHMS.filter(
+      (item) => localRhythmLists[item.id].length > 0 && !cloudRhythmDocIds[item.id]
+    );
+    if (unsyncedRhythms.length === 0) {
+      syncedRhythmsAttemptedRef.current = uid;
+      return;
+    }
+
+    syncedRhythmsAttemptedRef.current = uid;
+    void (async () => {
+      for (const item of unsyncedRhythms) {
+        try {
+          const docId = await saveCloudRhythmList(
+            uid,
+            item.id,
+            localRhythmLists[item.id],
+            undefined,
+            cloudMode === 'shared'
+          );
+          setCloudRhythmDocIds((prev) => ({ ...prev, [item.id]: docId }));
+        } catch {
+          break;
+        }
+      }
+    })();
+  }, [isAdmin, uid, cloudMode, loadingCloud, localRhythmLists, cloudRhythmDocIds]);
+
   const useCloudStorage = Boolean(uid && cloudMode !== 'local');
   const cloudSongIds = useMemo(() => new Set(cloudSongs.map((s) => s.id)), [cloudSongs]);
 
