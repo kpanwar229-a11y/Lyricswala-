@@ -13,11 +13,11 @@ import {
 } from 'lucide-react';
 import { Translations } from '../lib/i18n';
 import { LyricTab, Song } from '../types/song';
-import { GoogleAdSlot } from './GoogleAdSlot';
 
 interface SongDetailModalProps {
   song: Song | null;
   t: Translations;
+  canEdit: boolean;
   canDelete: boolean;
   exportingPdf: boolean;
   onClose: () => void;
@@ -34,6 +34,7 @@ const FONT_SIZES = ['text-sm', 'text-base', 'text-lg', 'text-xl', 'text-2xl'] as
 export function SongDetailModal({
   song,
   t,
+  canEdit,
   canDelete,
   exportingPdf,
   onClose,
@@ -101,6 +102,10 @@ export function SongDetailModal({
                   ·
                 </span>
                 <span className="text-[#FF85B0]">{t.ragaGenres[song.ragaGenre]}</span>
+                <span aria-hidden="true" className="text-[#8E7FB0]">
+                  ·
+                </span>
+                <span className="text-[#FBBF4A]">{t.speeds[song.speed] ?? t.speeds.Medium}</span>
                 <span aria-hidden="true" className="text-[#8E7FB0]">
                   ·
                 </span>
@@ -187,14 +192,16 @@ export function SongDetailModal({
                 <Heart className={`w-4 h-4 ${song.isFavourite ? 'fill-[#FF3B7F]' : ''}`} />
               </button>
 
-              <button
-                type="button"
-                onClick={() => onEdit(song)}
-                aria-label={t.edit}
-                className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl border border-[#3D2B63] bg-[#140B26] text-[#E9E1F7] hover:bg-[#21143B] transition-colors"
-              >
-                <Edit3 className="w-4 h-4" />
-              </button>
+              {canEdit && (
+                <button
+                  type="button"
+                  onClick={() => onEdit(song)}
+                  aria-label={t.edit}
+                  className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl border border-[#3D2B63] bg-[#140B26] text-[#E9E1F7] hover:bg-[#21143B] transition-colors"
+                >
+                  <Edit3 className="w-4 h-4" />
+                </button>
+              )}
 
               {canDelete && (
                 <button
@@ -251,14 +258,6 @@ export function SongDetailModal({
               </div>
             )}
           </section>
-
-          <GoogleAdSlot
-            slotId={import.meta.env.VITE_ADSENSE_SLOT_READER}
-            label={t.adLabel}
-            placeholderTitle={t.adPlaceholderTitle}
-            placeholderSub={t.adPlaceholderSub}
-            variant="banner"
-          />
         </div>
       </div>
     </div>

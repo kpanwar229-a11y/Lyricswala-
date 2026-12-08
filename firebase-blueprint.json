@@ -2,7 +2,7 @@
   "entities": {
     "Song": {
       "title": "Song",
-      "description": "A user-owned song entry containing title, singer, category, raga/genre, Hindi lyrics, English lyrics, musical notes, and favourite status.",
+      "description": "An admin-managed song entry containing title, singer, category, raga/genre, Hindi lyrics, and favourite status.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -55,23 +55,22 @@
           ],
           "description": "Raga or scale genre."
         },
+        "speed": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "enum": [
+            "Fast",
+            "Slow",
+            "Medium"
+          ],
+          "description": "Tempo or speed of the song (Fast, Slow, Medium)."
+        },
         "hindiLyrics": {
           "type": "string",
           "minLength": 0,
           "maxLength": 20000,
           "description": "Song lyrics written in Hindi."
-        },
-        "englishLyrics": {
-          "type": "string",
-          "minLength": 0,
-          "maxLength": 20000,
-          "description": "Song lyrics or transliteration written in English."
-        },
-        "musicalNotes": {
-          "type": "string",
-          "minLength": 0,
-          "maxLength": 15000,
-          "description": "Musical notes such as Sargam, chords, scale, and tempo."
         },
         "isFavourite": {
           "type": "boolean",
@@ -103,9 +102,8 @@
         "singer",
         "category",
         "ragaGenre",
+        "speed",
         "hindiLyrics",
-        "englishLyrics",
-        "musicalNotes",
         "isFavourite",
         "visibility",
         "createdAt",
@@ -137,7 +135,7 @@
       "schema": {
         "$ref": "#/entities/Song"
       },
-      "description": "Shared collection of songs where all users can add songs, but only the admin can delete them."
+      "description": "Admin-managed songbook where signed-in users can view and download lyrics, and only the verified admin can create, update, or delete songs."
     },
     "/admins/{adminId}": {
       "schema": {

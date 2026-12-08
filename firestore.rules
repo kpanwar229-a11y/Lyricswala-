@@ -66,6 +66,17 @@ service cloud.firestore {
         ];
     }
 
+    function isValidSpeed(speed) {
+      return speed is string &&
+        speed.size() >= 1 &&
+        speed.size() <= 20 &&
+        speed in [
+          'Fast',
+          'Slow',
+          'Medium'
+        ];
+    }
+
     // Standalone Validation Blueprint (used on both create and update)
     function isValidSong(data) {
       return data.keys().hasAll([
@@ -74,9 +85,8 @@ service cloud.firestore {
         'singer',
         'category',
         'ragaGenre',
+        'speed',
         'hindiLyrics',
-        'englishLyrics',
-        'musicalNotes',
         'isFavourite',
         'visibility',
         'createdAt',
@@ -88,9 +98,8 @@ service cloud.firestore {
         'singer',
         'category',
         'ragaGenre',
+        'speed',
         'hindiLyrics',
-        'englishLyrics',
-        'musicalNotes',
         'isFavourite',
         'visibility',
         'createdAt',
@@ -107,12 +116,9 @@ service cloud.firestore {
       data.singer.size() <= 120 &&
       isValidCategory(data.category) &&
       isValidRagaGenre(data.ragaGenre) &&
+      isValidSpeed(data.speed) &&
       data.hindiLyrics is string &&
       data.hindiLyrics.size() <= 20000 &&
-      data.englishLyrics is string &&
-      data.englishLyrics.size() <= 20000 &&
-      data.musicalNotes is string &&
-      data.musicalNotes.size() <= 15000 &&
       data.isFavourite is bool &&
       data.visibility is string &&
       data.visibility.size() >= 1 &&
@@ -137,16 +143,17 @@ service cloud.firestore {
       allow list: if isSignedIn() &&
         (existing().visibility == 'public' || existing().ownerId == request.auth.uid || isAdmin());
 
-      // All verified users can add songs
+      // STRICT ADMIN-ONLY CREATE: Only the app owner/admin can add songs
       allow create: if isSignedIn() &&
         isVerifiedUser() &&
         isValidId(songId) &&
         isValidSong(incoming()) &&
         incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
-        incoming().updatedAt == request.time;
+        incoming().updatedAt == request.time &&
+        isAdmin();
 
-      // Admin or the song's original author can update song details
+      // STRICT ADMIN-ONLY UPDATE: Only the app owner/admin can edit songs
       allow update: if isSignedIn() &&
         isVerifiedUser() &&
         isValidId(songId) &&
@@ -154,26 +161,7 @@ service cloud.firestore {
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
-        (
-          isAdmin() ||
-          (
-            existing().ownerId == request.auth.uid &&
-            (
-              incoming().diff(existing()).affectedKeys().hasOnly(['isFavourite', 'updatedAt']) ||
-              incoming().diff(existing()).affectedKeys().hasOnly([
-                'title',
-                'singer',
-                'category',
-                'ragaGenre',
-                'hindiLyrics',
-                'englishLyrics',
-                'musicalNotes',
-                'isFavourite',
-                'updatedAt'
-              ])
-            )
-          )
-        );
+        isAdmin();
 
       // STRICT ADMIN-ONLY DELETE: Only the app owner/admin can delete songs
       allow delete: if isSignedIn() &&

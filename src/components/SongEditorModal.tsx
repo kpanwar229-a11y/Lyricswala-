@@ -8,14 +8,18 @@ import {
   Song,
   SONG_CATEGORIES,
   SONG_LIMITS,
+  SONG_SPEEDS,
   SongCategory,
   SongDraft,
+  SongSpeed,
 } from '../types/song';
 
 interface SongEditorModalProps {
   open: boolean;
   editingSong: Song | null;
   defaultCategory?: SongCategory;
+  defaultRaga?: RagaGenre;
+  defaultSpeed?: SongSpeed;
   saving: boolean;
   t: Translations;
   onSave: (draft: SongDraft) => Promise<boolean>;
@@ -26,6 +30,8 @@ export function SongEditorModal({
   open,
   editingSong,
   defaultCategory,
+  defaultRaga,
+  defaultSpeed,
   saving,
   t,
   onSave,
@@ -34,6 +40,7 @@ export function SongEditorModal({
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState<SongCategory>('Wedding Songs');
   const [ragaGenre, setRagaGenre] = useState<RagaGenre>('Major');
+  const [speed, setSpeed] = useState<SongSpeed>('Medium');
   const [hindiLyrics, setHindiLyrics] = useState('');
   const [isFavourite, setIsFavourite] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -51,18 +58,20 @@ export function SongEditorModal({
       setTitle(editingSong.title);
       setCategory(editingSong.category);
       setRagaGenre(editingSong.ragaGenre);
+      setSpeed(editingSong.speed || 'Medium');
       setHindiLyrics(editingSong.hindiLyrics);
       setIsFavourite(editingSong.isFavourite);
     } else {
       setTitle('');
       setCategory(defaultCategory || 'Wedding Songs');
-      setRagaGenre('Major');
+      setRagaGenre(defaultRaga || 'Major');
+      setSpeed(defaultSpeed || 'Medium');
       setHindiLyrics('');
       setIsFavourite(false);
     }
     setError(null);
     setHelperNotice(null);
-  }, [open, editingSong, defaultCategory]);
+  }, [open, editingSong, defaultCategory, defaultRaga, defaultSpeed]);
 
   useEffect(() => {
     if (!open) return;
@@ -87,6 +96,7 @@ export function SongEditorModal({
       singer: editingSong ? editingSong.singer : '',
       category,
       ragaGenre,
+      speed,
       hindiLyrics,
       englishLyrics: editingSong ? editingSong.englishLyrics : '',
       musicalNotes: editingSong ? editingSong.musicalNotes : '',
@@ -220,8 +230,8 @@ export function SongEditorModal({
             />
           </div>
 
-          {/* H2 Songs category & H2 Raga , genre Dropdowns */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* H2 Songs category, H2 Raga , genre & H2 Speed Dropdowns */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <h2 className="font-display text-lg font-bold text-[#FBBF4A] mb-1.5">
                 <label htmlFor="modal-song-category">{t.fieldCategory}</label>
@@ -257,6 +267,27 @@ export function SongEditorModal({
                   {RAGA_GENRES.map((rg) => (
                     <option key={rg} value={rg} className="bg-[#160D2B] text-white">
                       {t.ragaGenres[rg]}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-5 h-5 text-[#B8AACF] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            <div>
+              <h2 className="font-display text-lg font-bold text-[#FBBF4A] mb-1.5">
+                <label htmlFor="modal-song-speed">{t.fieldSpeed}</label>
+              </h2>
+              <div className="relative">
+                <select
+                  id="modal-song-speed"
+                  value={speed}
+                  onChange={(e) => setSpeed(e.target.value as SongSpeed)}
+                  className="w-full appearance-none min-h-[48px] pl-4 pr-10 py-2.5 rounded-xl border border-[#3E2C66] bg-[#0D071B] text-base font-medium text-white focus:outline-none focus:border-[#FBBF4A] cursor-pointer"
+                >
+                  {SONG_SPEEDS.map((sp) => (
+                    <option key={sp} value={sp} className="bg-[#160D2B] text-white">
+                      {t.speeds[sp]}
                     </option>
                   ))}
                 </select>

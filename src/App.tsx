@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { ChevronDown, LogOut, Search, Shield, ShieldCheck, X } from 'lucide-react';
+import { ChevronDown, FileText, LogOut, Search, ShieldCheck, X } from 'lucide-react';
 import { auth, googleProvider } from './lib/firebase';
 import {
+  BulkSongPatch,
+  bulkUpdateCloudSongs,
   CloudSyncMode,
   createCloudSong,
   deleteCloudSong,
+  deleteManyCloudSongs,
+  getDefaultCatalogSongs,
   isAdminAccount,
+  isPermissionDeniedError,
   loadLocalSongs,
   sanitizeSongDraft,
   saveLocalSongs,
@@ -21,18 +26,97 @@ import {
   formatSongAsText,
 } from './lib/exportSong';
 import { AppLanguage, loadSavedLanguage, saveLanguage, TRANSLATIONS } from './lib/i18n';
-import { LyricTab, Song, SONG_CATEGORIES, SongCategory, SongDraft } from './types/song';
+import {
+  LyricTab,
+  RAGA_GENRES,
+  RagaGenre,
+  Song,
+  SONG_CATEGORIES,
+  SONG_SPEEDS,
+  SongCategory,
+  SongDraft,
+  SongSpeed,
+} from './types/song';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SongCard } from './components/SongCard';
 import { SongDetailModal } from './components/SongDetailModal';
 import { SongEditorModal } from './components/SongEditorModal';
 import { ConfirmModal } from './components/ConfirmModal';
 import { Toast, ToastState } from './components/Toast';
-import { GoogleAdSlot } from './components/GoogleAdSlot';
+import { InfoPageId, InfoPageModal } from './components/InfoPageModal';
+import { PaidPdfStoreSection } from './components/PaidPdfStoreSection';
+import { AdminPanelModal } from './components/AdminPanelModal';
 
 type CategorySelection = '' | 'ALL' | 'FAVOURITES' | SongCategory;
 
 const SELECTED_CATEGORY_STORAGE_KEY = 'my_songs_lyrics_selected_category_v1';
+const SELECTED_RAGA_STORAGE_KEY = 'my_songs_lyrics_selected_raga_v1';
+const SELECTED_SPEED_STORAGE_KEY = 'my_songs_lyrics_selected_speed_v1';
+const USER_FAV_OVERRIDES_STORAGE_KEY = 'my_songs_lyrics_user_favs_v1';
+
+function loadUserFavOverrides(): Record<string, boolean> {
+  try {
+    const raw = window.localStorage.getItem(USER_FAV_OVERRIDES_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const clean: Record<string, boolean> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'boolean') clean[k] = v;
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+function saveUserFavOverrides(map: Record<string, boolean>): void {
+  try {
+    window.localStorage.setItem(USER_FAV_OVERRIDES_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function loadSavedRaga(): RagaGenre {
+  try {
+    const saved = window.localStorage.getItem(SELECTED_RAGA_STORAGE_KEY);
+    if (saved && (RAGA_GENRES as readonly string[]).includes(saved)) {
+      return saved as RagaGenre;
+    }
+    return 'Major';
+  } catch {
+    return 'Major';
+  }
+}
+
+function saveSelectedRaga(value: RagaGenre): void {
+  try {
+    window.localStorage.setItem(SELECTED_RAGA_STORAGE_KEY, value);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function loadSavedSpeed(): SongSpeed {
+  try {
+    const saved = window.localStorage.getItem(SELECTED_SPEED_STORAGE_KEY);
+    if (saved && (SONG_SPEEDS as readonly string[]).includes(saved)) {
+      return saved as SongSpeed;
+    }
+    return 'Fast';
+  } catch {
+    return 'Fast';
+  }
+}
+
+function saveSelectedSpeed(value: SongSpeed): void {
+  try {
+    window.localStorage.setItem(SELECTED_SPEED_STORAGE_KEY, value);
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function loadSavedCategory(): CategorySelection {
   try {
@@ -56,6 +140,31 @@ function saveSelectedCategory(value: CategorySelection): void {
   }
 }
 
+const HASH_TO_INFO_PAGE: Record<string, InfoPageId> = {
+  '#about': 'about',
+  '#about-us': 'about',
+  '#contact': 'contact',
+  '#contact-us': 'contact',
+  '#privacy': 'privacy',
+  '#privacy-policy': 'privacy',
+  '#disclaimer': 'disclaimer',
+};
+
+const INFO_PAGE_TO_HASH: Record<InfoPageId, string> = {
+  about: '#about-us',
+  contact: '#contact-us',
+  privacy: '#privacy-policy',
+  disclaimer: '#disclaimer',
+};
+
+function getInfoPageFromHash(): InfoPageId | null {
+  try {
+    return HASH_TO_INFO_PAGE[window.location.hash.toLowerCase()] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 function buildGoogleLyricsQuery(raw: string, lang: AppLanguage): string {
   const trimmed = raw.trim();
   if (!trimmed) return '';
@@ -72,14 +181,18 @@ function MySongsLyricsApp() {
   const [authBusy, setAuthBusy] = useState(false);
 
   const [localSongs, setLocalSongs] = useState<Song[]>(() => loadLocalSongs());
+  const [userFavOverrides, setUserFavOverrides] = useState<Record<string, boolean>>(() =>
+    loadUserFavOverrides()
+  );
   const [cloudSongs, setCloudSongs] = useState<Song[]>([]);
   const [cloudMode, setCloudMode] = useState<CloudSyncMode>('local');
   const [loadingCloud, setLoadingCloud] = useState(false);
-  const [fatalError, setFatalError] = useState<Error | null>(null);
 
   const [selectedCategory, setSelectedCategoryState] = useState<CategorySelection>(() =>
     loadSavedCategory()
   );
+  const [selectedRaga, setSelectedRagaState] = useState<RagaGenre>(() => loadSavedRaga());
+  const [selectedSpeed, setSelectedSpeedState] = useState<SongSpeed>(() => loadSavedSpeed());
   const [googleSearchText, setGoogleSearchText] = useState('');
   const googleInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -88,9 +201,52 @@ function MySongsLyricsApp() {
     saveSelectedCategory(next);
   }, []);
 
+  const setSelectedRaga = useCallback((next: RagaGenre) => {
+    setSelectedRagaState(next);
+    saveSelectedRaga(next);
+  }, []);
+
+  const setSelectedSpeed = useCallback((next: SongSpeed) => {
+    setSelectedSpeedState(next);
+    saveSelectedSpeed(next);
+  }, []);
+
   const [readerSongId, setReaderSongId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingSong, setEditingSong] = useState<Song | null>(null);
+  const [adminPanelOpen, setAdminPanelOpen] = useState(false);
+  const [signInBannerDismissed, setSignInBannerDismissed] = useState(false);
+  const [activeInfoPage, setActiveInfoPage] = useState<InfoPageId | null>(() =>
+    getInfoPageFromHash()
+  );
+
+  const handleOpenInfoPage = useCallback((page: InfoPageId) => {
+    setActiveInfoPage(page);
+    try {
+      window.history.replaceState(null, '', INFO_PAGE_TO_HASH[page]);
+    } catch {
+      // Ignore history API restrictions
+    }
+  }, []);
+
+  const handleCloseInfoPage = useCallback(() => {
+    setActiveInfoPage(null);
+    try {
+      if (window.location.hash) {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
+    } catch {
+      // Ignore history API restrictions
+    }
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => {
+      setActiveInfoPage(getInfoPageFromHash());
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   const [saving, setSaving] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -154,44 +310,57 @@ function MySongsLyricsApp() {
         setCloudMode('local');
         setLoadingCloud(false);
       },
-      (error) => {
+      () => {
         setCloudMode('local');
         setLoadingCloud(false);
-        setFatalError(error);
       }
     );
 
     return unsubscribe;
   }, [authReady, uid]);
 
-  if (fatalError) {
-    throw fatalError;
-  }
-
   const useCloudStorage = Boolean(uid && cloudMode !== 'local');
   const cloudSongIds = useMemo(() => new Set(cloudSongs.map((s) => s.id)), [cloudSongs]);
 
   const songs = useMemo(() => {
-    if (!useCloudStorage) return localSongs;
-    const merged = [...cloudSongs];
-    for (const localSong of localSongs) {
-      if (!cloudSongIds.has(localSong.id) && !localSong.id.startsWith('starter-')) {
-        merged.push(localSong);
+    let base: Song[];
+    if (!useCloudStorage) {
+      base = localSongs;
+    } else {
+      const merged = [...cloudSongs];
+      for (const localSong of localSongs) {
+        if (!cloudSongIds.has(localSong.id) && !localSong.id.startsWith('starter-')) {
+          merged.push(localSong);
+        }
+      }
+      if (merged.length === 0) {
+        base = localSongs;
+      } else {
+        merged.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+        base = merged;
       }
     }
-    if (merged.length === 0) return localSongs;
-    merged.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-    return merged;
-  }, [useCloudStorage, cloudSongs, localSongs, cloudSongIds]);
 
-  const handleAdminSignIn = async () => {
+    if (isAdmin || Object.keys(userFavOverrides).length === 0) {
+      return base;
+    }
+    return base.map((song) =>
+      song.id in userFavOverrides ? { ...song, isFavourite: userFavOverrides[song.id] } : song
+    );
+  }, [useCloudStorage, cloudSongs, localSongs, cloudSongIds, isAdmin, userFavOverrides]);
+
+  const handleGoogleSignIn = async () => {
     setAuthBusy(true);
     try {
       const result = await signInWithPopup(auth, googleProvider);
       if (isAdminAccount(result.user.email, result.user.emailVerified)) {
-        showToast(t.toastSignedIn);
+        showToast(t.adminWelcomeToast);
       } else {
-        showToast(t.adminNotAllowedToast);
+        const firstName =
+          (result.user.displayName || '').trim().split(/\s+/)[0] ||
+          (result.user.email || '').split('@')[0] ||
+          'User';
+        showToast(t.userWelcomeToast(firstName));
       }
     } catch (error) {
       const code = (error as { code?: string })?.code ?? '';
@@ -213,6 +382,9 @@ function MySongsLyricsApp() {
     setAuthBusy(true);
     try {
       await signOut(auth);
+      setAdminPanelOpen(false);
+      setEditorOpen(false);
+      setEditingSong(null);
       setSongPendingDelete(null);
       showToast(t.toastSignedOut);
     } catch {
@@ -242,7 +414,7 @@ function MySongsLyricsApp() {
 
   const shouldShowSongs = selectedCategory !== '';
 
-  const visibleSongs = useMemo(() => {
+  const categorySongs = useMemo(() => {
     if (!shouldShowSongs) return [];
     return songs.filter((song) => {
       if (selectedCategory === 'FAVOURITES') return song.isFavourite;
@@ -253,13 +425,110 @@ function MySongsLyricsApp() {
     });
   }, [shouldShowSongs, songs, selectedCategory]);
 
+  const ragaCounts = useMemo(() => {
+    const counts: Record<RagaGenre, number> = {
+      Major: 0,
+      Minor: 0,
+      Sarang: 0,
+    };
+    for (const song of categorySongs) {
+      counts[song.ragaGenre] = (counts[song.ragaGenre] || 0) + 1;
+    }
+    return counts;
+  }, [categorySongs]);
+
+  // Strict raga separation: Major, Minor, and Sarang songs are never mixed
+  const ragaSongs = useMemo(() => {
+    return categorySongs.filter((song) => song.ragaGenre === selectedRaga);
+  }, [categorySongs, selectedRaga]);
+
+  const speedCounts = useMemo(() => {
+    const counts: Record<SongSpeed, number> = {
+      Fast: 0,
+      Slow: 0,
+      Medium: 0,
+    };
+    for (const song of ragaSongs) {
+      const sp: SongSpeed = song.speed || 'Medium';
+      counts[sp] = (counts[sp] || 0) + 1;
+    }
+    return counts;
+  }, [ragaSongs]);
+
+  // Strict speed separation inside each raga: Fast, Slow, and Medium are never mixed
+  const visibleSongs = useMemo(() => {
+    return ragaSongs.filter((song) => (song.speed || 'Medium') === selectedSpeed);
+  }, [ragaSongs, selectedSpeed]);
+
+  const handleSelectRagaWithAutoSpeed = useCallback(
+    (nextRaga: RagaGenre) => {
+      setSelectedRaga(nextRaga);
+      const matchingInRaga = categorySongs.filter((s) => s.ragaGenre === nextRaga);
+      const hasCurrentSpeed = matchingInRaga.some(
+        (s) => (s.speed || 'Medium') === selectedSpeed
+      );
+      if (!hasCurrentSpeed) {
+        const firstPopulatedSpeed = SONG_SPEEDS.find((sp) =>
+          matchingInRaga.some((s) => (s.speed || 'Medium') === sp)
+        );
+        if (firstPopulatedSpeed) {
+          setSelectedSpeed(firstPopulatedSpeed);
+        }
+      }
+    },
+    [categorySongs, selectedSpeed, setSelectedRaga, setSelectedSpeed]
+  );
+
+  const handleSelectCategoryWithAutoRaga = useCallback(
+    (nextCategory: CategorySelection) => {
+      setSelectedCategory(nextCategory);
+      if (!nextCategory) return;
+
+      const matchingInNext = songs.filter((song) => {
+        if (nextCategory === 'FAVOURITES') return song.isFavourite;
+        if (nextCategory !== 'ALL') return song.category === nextCategory;
+        return true;
+      });
+
+      let targetRaga = selectedRaga;
+      const hasCurrentRaga = matchingInNext.some((s) => s.ragaGenre === selectedRaga);
+      if (!hasCurrentRaga) {
+        const firstPopulated = RAGA_GENRES.find((rg) =>
+          matchingInNext.some((s) => s.ragaGenre === rg)
+        );
+        if (firstPopulated) {
+          targetRaga = firstPopulated;
+          setSelectedRaga(firstPopulated);
+        }
+      }
+
+      const matchingInRaga = matchingInNext.filter((s) => s.ragaGenre === targetRaga);
+      const hasCurrentSpeed = matchingInRaga.some(
+        (s) => (s.speed || 'Medium') === selectedSpeed
+      );
+      if (!hasCurrentSpeed) {
+        const firstPopulatedSpeed = SONG_SPEEDS.find((sp) =>
+          matchingInRaga.some((s) => (s.speed || 'Medium') === sp)
+        );
+        if (firstPopulatedSpeed) {
+          setSelectedSpeed(firstPopulatedSpeed);
+        }
+      }
+    },
+    [songs, selectedRaga, selectedSpeed, setSelectedCategory, setSelectedRaga, setSelectedSpeed]
+  );
+
   const handleFullPageRefresh = () => {
     try {
       window.localStorage.removeItem(SELECTED_CATEGORY_STORAGE_KEY);
+      window.localStorage.removeItem(SELECTED_RAGA_STORAGE_KEY);
+      window.localStorage.removeItem(SELECTED_SPEED_STORAGE_KEY);
     } catch {
       // Ignore storage errors
     }
     setSelectedCategoryState('');
+    setSelectedRagaState('Major');
+    setSelectedSpeedState('Fast');
     setGoogleSearchText('');
     setReaderSongId(null);
     setEditorOpen(false);
@@ -270,12 +539,14 @@ function MySongsLyricsApp() {
   };
 
   const handleOpenAddModal = () => {
+    if (!isAdmin) return;
     setEditingSong(null);
     setReaderSongId(null);
     setEditorOpen(true);
   };
 
   const handleOpenEditModal = (song: Song) => {
+    if (!isAdmin) return;
     setReaderSongId(null);
     setEditingSong(song);
     setEditorOpen(true);
@@ -314,6 +585,7 @@ function MySongsLyricsApp() {
   );
 
   const handleSaveSong = async (draft: SongDraft): Promise<boolean> => {
+    if (!isAdmin) return false;
     setSaving(true);
     const clean = sanitizeSongDraft(draft);
 
@@ -338,8 +610,10 @@ function MySongsLyricsApp() {
         saveLocally(clean, editingSong);
       }
 
-      // Immediately open the song's category so the saved song is visible right away
+      // Immediately open the song's exact category, raga (Major/Minor/Sarang), AND speed (Fast/Slow/Medium) list
       setSelectedCategory(clean.category);
+      setSelectedRaga(clean.ragaGenre);
+      setSelectedSpeed(clean.speed);
       return true;
     } finally {
       setSaving(false);
@@ -348,6 +622,16 @@ function MySongsLyricsApp() {
 
   const handleToggleFavourite = async (song: Song) => {
     const nextValue = !song.isFavourite;
+
+    // Regular users save personal favourites locally on their device (no Firestore write)
+    if (!isAdmin) {
+      const nextMap = { ...userFavOverrides, [song.id]: nextValue };
+      setUserFavOverrides(nextMap);
+      saveUserFavOverrides(nextMap);
+      showToast(nextValue ? t.toastFavAdded : t.toastFavRemoved);
+      return;
+    }
+
     const isCloudSong = useCloudStorage && uid && cloudSongIds.has(song.id);
 
     if (isCloudSong) {
@@ -382,8 +666,17 @@ function MySongsLyricsApp() {
     const target = songPendingDelete;
 
     try {
+      let cloudDeleteDenied = false;
       if (useCloudStorage && uid && cloudSongIds.has(target.id)) {
-        await deleteCloudSong(target.id);
+        try {
+          await deleteCloudSong(target.id);
+        } catch (cloudErr) {
+          if (isPermissionDeniedError(cloudErr)) {
+            cloudDeleteDenied = true;
+          } else {
+            throw cloudErr;
+          }
+        }
       }
       if (localSongs.some((s) => s.id === target.id)) {
         const updated = localSongs.filter((s) => s.id !== target.id);
@@ -397,12 +690,218 @@ function MySongsLyricsApp() {
         setEditorOpen(false);
       }
       setSongPendingDelete(null);
-      showToast(t.toastSongDeleted(target.title));
-    } catch (error) {
-      setFatalError(error instanceof Error ? error : new Error(String(error)));
+      if (cloudDeleteDenied) {
+        showToast(
+          lang === 'hi'
+            ? 'क्लाउड से डिलीट करने की अनुमति नहीं है (Firebase Rules अपडेट करें)।'
+            : 'Cloud delete blocked by Firebase Firestore Rules.',
+          'error'
+        );
+      } else {
+        showToast(t.toastSongDeleted(target.title));
+      }
+    } catch {
+      showToast(
+        lang === 'hi'
+          ? 'गाना अभी डिलीट नहीं हो सका। कृपया दोबारा कोशिश करें।'
+          : 'Could not delete song right now. Please try again.',
+        'error'
+      );
     } finally {
       setDeleting(false);
     }
+  };
+
+  const handleAdminQuickSaveSong = async (song: Song, draft: SongDraft): Promise<boolean> => {
+    if (!isAdmin) return false;
+    const clean = sanitizeSongDraft(draft);
+    const now = Date.now();
+    const isCloudSong = useCloudStorage && uid && cloudSongIds.has(song.id);
+
+    if (isCloudSong) {
+      try {
+        await updateCloudSong(song.id, clean);
+        showToast(t.toastSongUpdated);
+        return true;
+      } catch {
+        // Fall through to local update if cloud rule rejects
+      }
+    }
+
+    const existsInLocal = localSongs.some((s) => s.id === song.id);
+    const updated = existsInLocal
+      ? localSongs.map((s) => (s.id === song.id ? { ...s, ...clean, updatedAtMs: now } : s))
+      : [{ ...song, ...clean, updatedAtMs: now }, ...localSongs];
+    updated.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+    setLocalSongs(updated);
+    saveLocalSongs(updated);
+    showToast(t.toastSongUpdated);
+    return true;
+  };
+
+  const handleAdminBulkDeleteSongs = async (songIds: string[]): Promise<void> => {
+    if (!isAdmin || songIds.length === 0) return;
+    const idSet = new Set(songIds);
+    const cloudTargets = songIds.filter((id) => cloudSongIds.has(id));
+
+    if (useCloudStorage && uid && cloudTargets.length > 0) {
+      try {
+        await deleteManyCloudSongs(cloudTargets);
+      } catch {
+        // Continue clearing local entries even if cloud delete fails
+      }
+    }
+
+    const remainingLocal = localSongs.filter((s) => !idSet.has(s.id));
+    setLocalSongs(remainingLocal);
+    saveLocalSongs(remainingLocal);
+
+    if (readerSongId && idSet.has(readerSongId)) setReaderSongId(null);
+    if (editingSong && idSet.has(editingSong.id)) {
+      setEditingSong(null);
+      setEditorOpen(false);
+    }
+
+    showToast(
+      lang === 'hi'
+        ? `${songIds.length} गाने एक साथ डिलीट हो गए।`
+        : `Deleted ${songIds.length} songs.`
+    );
+  };
+
+  const handleAdminDeleteAllSongs = async (): Promise<void> => {
+    if (!isAdmin) return;
+    const totalCount = songs.length;
+
+    if (useCloudStorage && uid && cloudSongs.length > 0) {
+      try {
+        await deleteManyCloudSongs(cloudSongs.map((s) => s.id));
+      } catch {
+        // Continue clearing local songs
+      }
+    }
+
+    setLocalSongs([]);
+    saveLocalSongs([]);
+    setReaderSongId(null);
+    setEditingSong(null);
+    setEditorOpen(false);
+    setSongPendingDelete(null);
+
+    showToast(
+      lang === 'hi'
+        ? `सभी ${totalCount} गाने एक साथ डिलीट कर दिए गए।`
+        : `Deleted all ${totalCount} songs.`
+    );
+  };
+
+  const handleAdminBulkUpdateSongs = async (
+    songIds: string[],
+    patch: BulkSongPatch
+  ): Promise<void> => {
+    if (!isAdmin || songIds.length === 0) return;
+    const idSet = new Set(songIds);
+    const now = Date.now();
+    const cloudTargets = songIds.filter((id) => cloudSongIds.has(id));
+
+    if (useCloudStorage && uid && cloudTargets.length > 0) {
+      try {
+        await bulkUpdateCloudSongs(cloudTargets, patch);
+      } catch {
+        // Continue applying patch locally
+      }
+    }
+
+    const updatedLocal = localSongs.map((s) =>
+      idSet.has(s.id) ? { ...s, ...patch, updatedAtMs: now } : s
+    );
+    setLocalSongs(updatedLocal);
+    saveLocalSongs(updatedLocal);
+
+    showToast(
+      lang === 'hi'
+        ? `${songIds.length} गाने एक साथ अपडेट हो गए।`
+        : `Updated ${songIds.length} songs.`
+    );
+  };
+
+  const handleAdminImportBackupSongs = async (rawJson: string): Promise<void> => {
+    if (!isAdmin) return;
+    try {
+      const parsed: unknown = JSON.parse(rawJson);
+      const rawList = Array.isArray(parsed)
+        ? parsed
+        : parsed && typeof parsed === 'object' && Array.isArray((parsed as { songs?: unknown }).songs)
+          ? ((parsed as { songs: unknown[] }).songs)
+          : null;
+
+      if (!rawList) {
+        showToast(t.toastRestoreError, 'error');
+        return;
+      }
+
+      const now = Date.now();
+      const imported: Song[] = [];
+      for (const item of rawList.slice(0, 500)) {
+        if (!item || typeof item !== 'object') continue;
+        const rec = item as Record<string, unknown>;
+        const title = typeof rec.title === 'string' ? rec.title.trim() : '';
+        if (!title) continue;
+        const clean = sanitizeSongDraft({
+          title,
+          singer: typeof rec.singer === 'string' ? rec.singer : '',
+          category: typeof rec.category === 'string' ? (rec.category as SongCategory) : 'My show playlist',
+          ragaGenre: typeof rec.ragaGenre === 'string' ? (rec.ragaGenre as Song['ragaGenre']) : 'Major',
+          speed: typeof rec.speed === 'string' ? (rec.speed as Song['speed']) : 'Medium',
+          hindiLyrics: typeof rec.hindiLyrics === 'string' ? rec.hindiLyrics : '',
+          englishLyrics: typeof rec.englishLyrics === 'string' ? rec.englishLyrics : '',
+          musicalNotes: typeof rec.musicalNotes === 'string' ? rec.musicalNotes : '',
+          isFavourite: Boolean(rec.isFavourite),
+        });
+        imported.push({
+          id: `imp-${now}-${imported.length}-${Math.random().toString(36).slice(2, 6)}`,
+          ownerId: uid ?? 'local',
+          ...clean,
+          createdAtMs: now - imported.length,
+          updatedAtMs: now - imported.length,
+        });
+      }
+
+      if (imported.length === 0) {
+        showToast(t.toastRestoreError, 'error');
+        return;
+      }
+
+      const merged = [...imported, ...localSongs];
+      setLocalSongs(merged);
+      saveLocalSongs(merged);
+      showToast(t.toastRestoreDone(imported.length));
+    } catch {
+      showToast(t.toastRestoreError, 'error');
+    }
+  };
+
+  const handleAdminRestoreDefaultSongs = async (): Promise<void> => {
+    if (!isAdmin) return;
+    const defaults = getDefaultCatalogSongs();
+    const existingIds = new Set(localSongs.map((s) => s.id));
+    const missing = defaults.filter((s) => !existingIds.has(s.id));
+    if (missing.length === 0) {
+      showToast(
+        lang === 'hi'
+          ? 'सभी डिफ़ॉल्ट गाने पहले से मौजूद हैं।'
+          : 'All default songs are already in the library.'
+      );
+      return;
+    }
+    const merged = [...localSongs, ...missing];
+    setLocalSongs(merged);
+    saveLocalSongs(merged);
+    showToast(
+      lang === 'hi'
+        ? `${missing.length} डिफ़ॉल्ट गाने वापस जुड़ गए।`
+        : `Restored ${missing.length} default songs.`
+    );
   };
 
   const handleCopySong = async (song: Song, section: LyricTab = 'all') => {
@@ -452,34 +951,77 @@ function MySongsLyricsApp() {
   return (
     <div className="min-h-screen text-white flex flex-col bg-[radial-gradient(ellipse_85%_48%_at_50%_6%,#311459_0%,#160A29_46%,#0B0615_100%)]">
       <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-14">
-        {/* Top Utility Bar: Admin Control (left) & Bilingual Switcher (right) */}
+        {/* Top Utility Bar: Google Sign-In / Profile + Owner-Only Admin Panel (left) & Language Switcher (right) */}
         <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2 min-w-0">
             {!user ? (
               <button
                 type="button"
-                onClick={handleAdminSignIn}
+                onClick={handleGoogleSignIn}
                 disabled={authBusy}
-                className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-1.5 rounded-full bg-[#1C1034]/80 border border-[#3E2A66] text-xs font-semibold text-[#B8AACF] hover:text-white hover:border-[#FBBF4A] disabled:opacity-60 transition-colors whitespace-nowrap"
+                className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-1.5 rounded-full bg-white hover:bg-[#F5F0FF] text-[#170C2B] text-xs font-bold disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
               >
-                <Shield className="w-3.5 h-3.5 text-[#FBBF4A]" />
-                {authBusy ? t.adminLoggingIn : t.adminLoginBtn}
+                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                  />
+                </svg>
+                {authBusy ? t.googleSigningIn : t.googleSignInBtn}
               </button>
             ) : (
-              <div className="inline-flex items-center gap-1.5">
-                {isAdmin && (
-                  <span className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-full bg-[#FBBF4A]/15 border border-[#FBBF4A]/60 text-xs font-bold text-[#FBBF4A] whitespace-nowrap">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    {t.adminActiveLabel}
+              <div className="flex items-center gap-1.5 min-w-0">
+                {/* User Google Profile */}
+                <div className="inline-flex items-center gap-2 min-h-[40px] pr-2.5 pl-1.5 py-1 rounded-full bg-[#1C1034]/85 border border-[#3E2A66] max-w-[165px] sm:max-w-[220px]">
+                  {user.photoURL ? (
+                    <img
+                      src={user.photoURL}
+                      alt={user.displayName || 'User'}
+                      referrerPolicy="no-referrer"
+                      className="w-6 h-6 rounded-full object-cover shrink-0"
+                    />
+                  ) : (
+                    <span className="w-6 h-6 rounded-full bg-[#FBBF4A] text-[#170C2B] text-xs font-bold flex items-center justify-center shrink-0">
+                      {(user.displayName || user.email || 'U').charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  <span className="text-xs font-semibold text-white truncate">
+                    {(user.displayName || '').trim().split(/\s+/)[0] ||
+                      (user.email || '').split('@')[0]}
                   </span>
+                </div>
+
+                {/* Exclusive Owner-Only Admin Panel Button (Visible ONLY to kpanwar229@gmail.com) */}
+                {isAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => setAdminPanelOpen(true)}
+                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-full bg-[#FBBF4A] hover:bg-[#F3B034] text-xs font-bold text-[#170C2B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                    {t.adminPanelBtn}
+                  </button>
                 )}
+
                 <button
                   type="button"
                   onClick={handleSignOut}
                   disabled={authBusy}
                   aria-label={t.signOut}
                   title={t.signOut}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-full bg-[#1C1034]/80 border border-[#3E2A66] text-xs font-semibold text-[#B8AACF] hover:text-white hover:border-[#FF3B7F] disabled:opacity-60 transition-colors whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-full bg-[#1C1034]/80 border border-[#3E2A66] text-xs font-semibold text-[#B8AACF] hover:text-white hover:border-[#FF3B7F] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">{t.signOut}</span>
@@ -488,12 +1030,12 @@ function MySongsLyricsApp() {
             )}
           </div>
 
-          <div className="inline-flex items-center gap-1.5" role="group" aria-label="Language">
+          <div className="inline-flex items-center gap-1.5 shrink-0" role="group" aria-label="Language">
             <button
               type="button"
               onClick={() => handleChangeLanguage('hi')}
               aria-pressed={lang === 'hi'}
-              className={`min-h-[40px] px-4 py-1.5 rounded-full text-sm font-semibold font-devanagari transition-colors whitespace-nowrap ${
+              className={`min-h-[40px] px-3.5 sm:px-4 py-1.5 rounded-full text-sm font-semibold font-devanagari transition-colors whitespace-nowrap cursor-pointer ${
                 lang === 'hi'
                   ? 'bg-[#FBBF4A] text-[#170C2B]'
                   : 'bg-[#1C1034]/80 border border-[#3E2A66] text-[#B8AACF] hover:text-white'
@@ -505,7 +1047,7 @@ function MySongsLyricsApp() {
               type="button"
               onClick={() => handleChangeLanguage('en')}
               aria-pressed={lang === 'en'}
-              className={`min-h-[40px] px-4 py-1.5 rounded-full text-sm font-semibold transition-colors whitespace-nowrap ${
+              className={`min-h-[40px] px-3.5 sm:px-4 py-1.5 rounded-full text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 lang === 'en'
                   ? 'bg-[#FBBF4A] text-[#170C2B]'
                   : 'bg-[#1C1034]/80 border border-[#3E2A66] text-[#B8AACF] hover:text-white'
@@ -517,7 +1059,7 @@ function MySongsLyricsApp() {
         </div>
 
         {/* Brand Title (Tap for Full Page Refresh) & Subtitle */}
-        <header className="mb-6">
+        <header className="mb-5">
           <h1 className="font-display text-[2.45rem] sm:text-5xl font-semibold tracking-tight text-white leading-[1.08]">
             <button
               type="button"
@@ -530,15 +1072,73 @@ function MySongsLyricsApp() {
           <p className="mt-1.5 text-base sm:text-lg font-medium text-[#FBBF4A]">{t.subtitle}</p>
         </header>
 
-        {/* Primary Action Button */}
-        <section aria-label="Primary actions" className="mb-7">
-          <button
-            type="button"
-            onClick={handleOpenAddModal}
-            className="min-h-[48px] px-5 py-2.5 rounded-xl bg-[#FF3B7F] hover:bg-[#E62E6E] active:scale-[0.98] text-white text-base font-bold transition-all whitespace-nowrap shrink-0"
+        {/* Non-Intrusive Google Sign-In Welcome Strip for New Visitors */}
+        {authReady && !user && !signInBannerDismissed && (
+          <section
+            aria-label={t.googleWelcomeTitle}
+            className="mb-6 px-4 py-3.5 rounded-2xl bg-[#160D2B]/90 border border-[#3B2B61] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
-            {t.newSongBtn}
-          </button>
+            <div className="min-w-0 pr-2">
+              <p className="text-sm font-bold text-white">{t.googleWelcomeTitle}</p>
+              <p className="text-xs text-[#B8AACF] mt-0.5 leading-relaxed">{t.googleWelcomeDesc}</p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={handleGoogleSignIn}
+                disabled={authBusy}
+                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-[#F5F0FF] text-[#170C2B] text-xs sm:text-sm font-bold disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+                  />
+                </svg>
+                {authBusy ? t.googleSigningIn : t.googleContinueBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => setSignInBannerDismissed(true)}
+                aria-label={t.close}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#9B8DB8] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </section>
+        )}
+
+        {/* Primary Action Row */}
+        <section aria-label="Primary actions" className="mb-7 flex flex-wrap items-center gap-3">
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={handleOpenAddModal}
+              className="min-h-[48px] px-5 py-2.5 rounded-xl bg-[#FF3B7F] hover:bg-[#E62E6E] active:scale-[0.98] text-white text-base font-bold transition-all whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              {t.newSongBtn}
+            </button>
+          )}
+          <a
+            href="#paid-pdf-store"
+            className="inline-flex items-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border border-[#FBBF4A]/55 bg-[#1C1034]/80 hover:border-[#FBBF4A] hover:bg-[#241543] text-[#FBBF4A] text-sm sm:text-base font-bold transition-colors whitespace-nowrap shrink-0"
+          >
+            <FileText className="w-4 h-4 shrink-0" />
+            {lang === 'hi' ? 'PDF सॉन्गबुक्स · ₹49' : 'PDF Songbooks · ₹49'}
+          </a>
         </section>
 
         {/* H2 Songs category Selector */}
@@ -549,7 +1149,7 @@ function MySongsLyricsApp() {
             </h2>
             {shouldShowSongs && (
               <span className="text-xs font-medium text-[#B8AACF] tabular-nums">
-                {t.songCountLabel(visibleSongs.length)}
+                {t.songCountLabel(categorySongs.length)}
               </span>
             )}
           </div>
@@ -558,7 +1158,9 @@ function MySongsLyricsApp() {
             <select
               id="songs-category-select"
               value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value as CategorySelection)}
+              onChange={(e) =>
+                handleSelectCategoryWithAutoRaga(e.target.value as CategorySelection)
+              }
               className="w-full appearance-none min-h-[52px] pl-4 pr-11 py-3 rounded-xl border border-[#3B2B61] bg-[#130C24]/90 text-base font-semibold text-white focus:outline-none focus:border-[#FBBF4A] transition-colors cursor-pointer"
             >
               <option value="" className="bg-[#160D2B] text-white">
@@ -670,8 +1272,8 @@ function MySongsLyricsApp() {
                 <div className="flex flex-wrap items-center gap-4 text-sm font-semibold">
                   <button
                     type="button"
-                    onClick={() => setSelectedCategory('ALL')}
-                    className="min-h-[40px] text-[#FBBF4A] hover:underline underline-offset-4 whitespace-nowrap"
+                    onClick={() => handleSelectCategoryWithAutoRaga('ALL')}
+                    className="min-h-[40px] text-[#FBBF4A] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
                   >
                     {t.showAllQuickLink} ({songs.length})
                   </button>
@@ -680,101 +1282,236 @@ function MySongsLyricsApp() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setSelectedCategory('FAVOURITES')}
-                    className="min-h-[40px] text-[#FF6DA0] hover:underline underline-offset-4 whitespace-nowrap"
+                    onClick={() => handleSelectCategoryWithAutoRaga('FAVOURITES')}
+                    className="min-h-[40px] text-[#FF6DA0] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
                   >
                     {t.showFavouritesQuickLink} ({favouriteCount})
                   </button>
                 </div>
               </div>
-
-              {/* Mid-page Google Ad Placement filling open home space */}
-              <GoogleAdSlot
-                slotId={import.meta.env.VITE_ADSENSE_SLOT_MID}
-                label={t.adLabel}
-                placeholderTitle={t.adPlaceholderTitle}
-                placeholderSub={t.adPlaceholderSub}
-                variant="rectangle"
-              />
-            </div>
-          ) : Boolean(uid) && loadingCloud ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[1, 2, 3].map((item) => (
-                <div
-                  key={item}
-                  className="bg-[#160D2B] border border-[#322154] rounded-2xl p-5 space-y-3 animate-pulse"
-                >
-                  <div className="h-5 w-2/3 bg-[#2B1B4C] rounded-lg" />
-                  <div className="h-3.5 w-1/2 bg-[#231540] rounded-lg" />
-                  <div className="h-10 w-full bg-[#1C1134] rounded-lg" />
-                </div>
-              ))}
-            </div>
-          ) : visibleSongs.length === 0 ? (
-            <div className="bg-[#160D2B]/80 border border-[#322154] rounded-2xl p-7 text-center">
-              <h2 className="font-display text-lg font-bold text-white">{t.emptyCategoryTitle}</h2>
-              <p className="mt-1 text-sm text-[#B4A6D1]">{t.emptyCategoryDesc}</p>
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-                <button
-                  type="button"
-                  onClick={handleOpenAddModal}
-                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#FF3B7F] hover:bg-[#E62E6E] text-white text-sm font-bold transition-colors whitespace-nowrap"
-                >
-                  {t.newSongBtn}
-                </button>
-              </div>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-              {visibleSongs.map((song) => (
-                <SongCard
-                  key={song.id}
-                  song={song}
-                  t={t}
-                  canDelete={isAdmin}
-                  onOpen={(s) => setReaderSongId(s.id)}
-                  onToggleFavourite={handleToggleFavourite}
-                  onEdit={handleOpenEditModal}
-                  onDelete={handleRequestDelete}
-                  onCopy={(s) => handleCopySong(s, 'hindi')}
-                  onExportPdf={handleExportPdf}
-                  onExportTxt={handleExportTxt}
-                />
-              ))}
+            <div className="space-y-4">
+              {/* Strict Raga / Genre Tabs: Major, Minor, and Sarang Lists Always Separate */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display text-sm font-bold text-[#FBBF4A]">
+                    {t.fieldRagaGenre}
+                  </h3>
+                  <span className="text-xs font-medium text-[#B8AACF] tabular-nums">
+                    {t.ragaGenres[selectedRaga]} · {t.songCountLabel(ragaSongs.length)}
+                  </span>
+                </div>
+                <div
+                  role="tablist"
+                  aria-label={t.fieldRagaGenre}
+                  className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#120A24] border border-[#322154]"
+                >
+                  {RAGA_GENRES.map((rg) => {
+                    const active = selectedRaga === rg;
+                    return (
+                      <button
+                        key={rg}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => handleSelectRagaWithAutoSpeed(rg)}
+                        className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
+                          active
+                            ? 'bg-[#FBBF4A] text-[#170C2B]'
+                            : 'text-[#C8BBE2] hover:text-white hover:bg-white/5'
+                        }`}
+                      >
+                        {t.ragaGenres[rg]} ({ragaCounts[rg]})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Strict Speed Tabs inside Selected Raga: Fast, Slow, and Medium Lists Always Separate */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-display text-sm font-bold text-[#FF85B0]">
+                    {t.fieldSpeed}
+                  </h3>
+                  <span className="text-xs font-medium text-[#B8AACF] tabular-nums">
+                    {t.ragaGenres[selectedRaga]} · {t.speeds[selectedSpeed]} ·{' '}
+                    {t.songCountLabel(visibleSongs.length)}
+                  </span>
+                </div>
+                <div
+                  role="tablist"
+                  aria-label={t.fieldSpeed}
+                  className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#120A24] border border-[#322154]"
+                >
+                  {SONG_SPEEDS.map((sp) => {
+                    const active = selectedSpeed === sp;
+                    return (
+                      <button
+                        key={sp}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setSelectedSpeed(sp)}
+                        className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
+                          active
+                            ? 'bg-[#FF3B7F] text-white'
+                            : 'text-[#C8BBE2] hover:text-white hover:bg-white/5'
+                        }`}
+                      >
+                        {t.speeds[sp]} ({speedCounts[sp]})
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {Boolean(uid) && loadingCloud ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {[1, 2, 3].map((item) => (
+                    <div
+                      key={item}
+                      className="bg-[#160D2B] border border-[#322154] rounded-2xl p-5 space-y-3 animate-pulse"
+                    >
+                      <div className="h-5 w-2/3 bg-[#2B1B4C] rounded-lg" />
+                      <div className="h-3.5 w-1/2 bg-[#231540] rounded-lg" />
+                      <div className="h-10 w-full bg-[#1C1134] rounded-lg" />
+                    </div>
+                  ))}
+                </div>
+              ) : visibleSongs.length === 0 ? (
+                <div className="bg-[#160D2B]/80 border border-[#322154] rounded-2xl p-7 text-center">
+                  <h2 className="font-display text-lg font-bold text-white">
+                    {lang === 'hi'
+                      ? `इस कैटेगरी में अभी कोई ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} गाना नहीं है`
+                      : `No ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} songs in this category yet`}
+                  </h2>
+                  <p className="mt-1 text-sm text-[#B4A6D1]">
+                    {isAdmin
+                      ? t.emptyCategoryDesc
+                      : lang === 'hi'
+                        ? 'जल्द ही नए गाने जोड़े जाएंगे।'
+                        : 'New songs will be added here soon.'}
+                  </p>
+                  {isAdmin && (
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleOpenAddModal}
+                        className="min-h-[44px] px-5 py-2 rounded-xl bg-[#FF3B7F] hover:bg-[#E62E6E] text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        {t.newSongBtn}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {visibleSongs.map((song) => (
+                    <SongCard
+                      key={song.id}
+                      song={song}
+                      t={t}
+                      canEdit={isAdmin}
+                      canDelete={isAdmin}
+                      onOpen={(s) => setReaderSongId(s.id)}
+                      onToggleFavourite={handleToggleFavourite}
+                      onEdit={handleOpenEditModal}
+                      onDelete={handleRequestDelete}
+                      onCopy={(s) => handleCopySong(s, 'hindi')}
+                      onExportPdf={handleExportPdf}
+                      onExportTxt={handleExportTxt}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </section>
 
-        {/* Bottom Responsive Google Ad Placement */}
-        <div className="mt-8">
-          <GoogleAdSlot
-            slotId={import.meta.env.VITE_ADSENSE_SLOT_BOTTOM}
-            label={t.adLabel}
-            placeholderTitle={t.adPlaceholderTitle}
-            placeholderSub={t.adPlaceholderSub}
-            variant="banner"
-          />
-        </div>
+        {/* Paid ₹49 Category-Wise PDF Songbooks Store (Coming Soon) */}
+        <PaidPdfStoreSection lang={lang} />
       </main>
 
-      {/* Add / Edit Song Modal */}
-      <SongEditorModal
-        open={editorOpen}
-        editingSong={editingSong}
-        defaultCategory={defaultEditorCategory}
-        saving={saving}
-        t={t}
-        onSave={handleSaveSong}
-        onClose={() => {
-          setEditorOpen(false);
-          setEditingSong(null);
-        }}
-      />
+      {/* Website Footer: About Us, Contact Us, Privacy Policy, Disclaimer */}
+      <footer className="w-full border-t border-[#2E1E50]/90 bg-[#0D071B]/85 mt-auto">
+        <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+          <nav
+            aria-label="Footer navigation"
+            className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 text-sm font-medium text-[#C8BBE2]"
+          >
+            <a
+              href="#about-us"
+              onClick={(e) => {
+                e.preventDefault();
+                handleOpenInfoPage('about');
+              }}
+              className="min-h-[40px] inline-flex items-center hover:text-[#FBBF4A] transition-colors whitespace-nowrap"
+            >
+              {t.footerAbout}
+            </a>
+            <a
+              href="#contact-us"
+              onClick={(e) => {
+                e.preventDefault();
+                handleOpenInfoPage('contact');
+              }}
+              className="min-h-[40px] inline-flex items-center hover:text-[#FBBF4A] transition-colors whitespace-nowrap"
+            >
+              {t.footerContact}
+            </a>
+            <a
+              href="#privacy-policy"
+              onClick={(e) => {
+                e.preventDefault();
+                handleOpenInfoPage('privacy');
+              }}
+              className="min-h-[40px] inline-flex items-center hover:text-[#FBBF4A] transition-colors whitespace-nowrap"
+            >
+              {t.footerPrivacy}
+            </a>
+            <a
+              href="#disclaimer"
+              onClick={(e) => {
+                e.preventDefault();
+                handleOpenInfoPage('disclaimer');
+              }}
+              className="min-h-[40px] inline-flex items-center hover:text-[#FBBF4A] transition-colors whitespace-nowrap"
+            >
+              {t.footerDisclaimer}
+            </a>
+          </nav>
 
-      {/* Lyrics & Musical Notes Reader Modal */}
+          <p className="text-xs text-[#8E7FB0] text-center sm:text-right">
+            © {new Date().getFullYear()} {t.brandName}. {t.footerRights}
+          </p>
+        </div>
+      </footer>
+
+      {/* Owner-Only Add / Edit Song Modal */}
+      {isAdmin && (
+        <SongEditorModal
+          open={editorOpen}
+          editingSong={editingSong}
+          defaultCategory={defaultEditorCategory}
+          defaultRaga={selectedRaga}
+          defaultSpeed={selectedSpeed}
+          saving={saving}
+          t={t}
+          onSave={handleSaveSong}
+          onClose={() => {
+            setEditorOpen(false);
+            setEditingSong(null);
+          }}
+        />
+      )}
+
+      {/* Lyrics Reader Modal (Read / Copy / Download PDF & TXT for all users; Edit & Delete for Admin only) */}
       <SongDetailModal
         song={readerSong}
         t={t}
+        canEdit={isAdmin}
         canDelete={isAdmin}
         exportingPdf={exportingPdf}
         onClose={() => setReaderSongId(null)}
@@ -786,16 +1523,47 @@ function MySongsLyricsApp() {
         onExportTxt={handleExportTxt}
       />
 
-      {/* Delete Confirmation Modal */}
-      <ConfirmModal
-        open={Boolean(songPendingDelete)}
-        title={t.deleteModalTitle}
-        description={songPendingDelete ? t.deleteModalDesc(songPendingDelete.title) : ''}
-        confirmLabel={deleting ? t.deletingBtn : t.deleteConfirmBtn}
-        cancelLabel={t.cancelBtn}
-        isBusy={deleting}
-        onConfirm={handleConfirmDelete}
-        onCancel={() => setSongPendingDelete(null)}
+      {/* Owner-Only Delete Confirmation Modal */}
+      {isAdmin && (
+        <ConfirmModal
+          open={Boolean(songPendingDelete)}
+          title={t.deleteModalTitle}
+          description={songPendingDelete ? t.deleteModalDesc(songPendingDelete.title) : ''}
+          confirmLabel={deleting ? t.deletingBtn : t.deleteConfirmBtn}
+          cancelLabel={t.cancelBtn}
+          isBusy={deleting}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setSongPendingDelete(null)}
+        />
+      )}
+
+      {/* Owner-Only Admin Panel Modal (Strictly rendered only for verified owner kpanwar229@gmail.com) */}
+      {isAdmin && (
+        <AdminPanelModal
+          open={adminPanelOpen}
+          user={user}
+          lang={lang}
+          songs={songs}
+          onClose={() => setAdminPanelOpen(false)}
+          onAddSong={handleOpenAddModal}
+          onEditSong={handleOpenEditModal}
+          onDeleteSong={handleRequestDelete}
+          onQuickSaveSong={handleAdminQuickSaveSong}
+          onBulkDeleteSongs={handleAdminBulkDeleteSongs}
+          onDeleteAllSongs={handleAdminDeleteAllSongs}
+          onBulkUpdateSongs={handleAdminBulkUpdateSongs}
+          onImportBackupSongs={handleAdminImportBackupSongs}
+          onRestoreDefaultSongs={handleAdminRestoreDefaultSongs}
+          onNotify={showToast}
+        />
+      )}
+
+      {/* Footer Legal & Info Pages Modal */}
+      <InfoPageModal
+        page={activeInfoPage}
+        lang={lang}
+        onClose={handleCloseInfoPage}
+        onSwitchPage={handleOpenInfoPage}
       />
 
       {/* Toast Feedback */}

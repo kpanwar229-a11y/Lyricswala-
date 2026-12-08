@@ -1,10 +1,10 @@
-import { Song } from '../types/song';
+import { Song, SongSpeed } from '../types/song';
 
 const BASE_TS = 1735689600000;
 
 function makeSong(
   index: number,
-  data: Omit<Song, 'ownerId' | 'createdAtMs' | 'updatedAtMs'>
+  data: Omit<Song, 'ownerId' | 'createdAtMs' | 'updatedAtMs' | 'speed'> & { speed?: SongSpeed }
 ): Song {
   const ts = BASE_TS + index * 1000;
   return {
@@ -12,6 +12,7 @@ function makeSong(
     createdAtMs: ts,
     updatedAtMs: ts,
     ...data,
+    speed: data.speed ?? 'Medium',
   };
 }
 

@@ -2,6 +2,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   limit,
   onSnapshot,
@@ -19,16 +20,47 @@ import {
   Song,
   SONG_CATEGORIES,
   SONG_LIMITS,
+  SONG_SPEEDS,
   SongCategory,
   SongDraft,
+  SongSpeed,
 } from '../types/song';
 
 import { CATALOG_SONGS } from '../data/catalogSongs';
 
 const LOCAL_STORAGE_KEY = 'my_songs_lyrics_local_v1';
+const LOCAL_SPEED_FALLBACK_KEY = 'my_songs_lyrics_speed_map_v1';
 const LATA_SEED_FLAG = 'my_songs_lyrics_seed_lata_v1';
 const ALL_CATEGORIES_SEED_FLAG = 'my_songs_lyrics_seed_all_categories_v2';
 const SONGS_COLLECTION = 'songs';
+
+function loadSpeedFallbackMap(): Record<string, SongSpeed> {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_SPEED_FALLBACK_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, SongSpeed> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'string' && (SONG_SPEEDS as readonly string[]).includes(v)) {
+        out[k] = v as SongSpeed;
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveSpeedFallback(songId: string, speed: SongSpeed): void {
+  try {
+    const current = loadSpeedFallbackMap();
+    current[songId] = speed;
+    window.localStorage.setItem(LOCAL_SPEED_FALLBACK_KEY, JSON.stringify(current));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export const STARTER_SONGS: Song[] = [
   {
@@ -38,6 +70,7 @@ export const STARTER_SONGS: Song[] = [
     singer: 'Meera Bai (Traditional)',
     category: 'Hindi bhajan',
     ragaGenre: 'Major',
+    speed: 'Medium',
     hindiLyrics: `पायो जी मैंने राम रतन धन पायो
 वस्तु अमोलक दी मेरे सतगुरु
 कृपा करि अपनायो
@@ -80,6 +113,7 @@ Chords:
     singer: 'Traditional Rajasthani',
     category: 'Rajasthani Mand',
     ragaGenre: 'Sarang',
+    speed: 'Slow',
     hindiLyrics: `केसरिया बालम आओ नी
 पधारो म्हारे देश रे
 पधारो म्हारे देश
@@ -104,6 +138,7 @@ Ni(l) Sa Re Ma Pa Ni Sa' | Sa' Ni Pa Ma Re Sa`,
     singer: 'Band Party Set',
     category: 'Band Party Song',
     ragaGenre: 'Minor',
+    speed: 'Fast',
     hindiLyrics: `बजे शहनाई आज आँगन में
 सजी है बारात सुहानी
 नाचो गाओ मिलके सब यारों
@@ -130,6 +165,7 @@ export const LATA_BOLLYWOOD_SONGS: Song[] = [
     singer: 'Lata Mangeshkar',
     category: 'Bollywood songs',
     ragaGenre: 'Minor',
+    speed: 'Slow',
     hindiLyrics: '',
     englishLyrics: '',
     musicalNotes: 'Film: Woh Kaun Thi (1964) | Scale: C# Minor / Pahadi Ang | Taal: Dadra (6 beats)',
@@ -144,6 +180,7 @@ export const LATA_BOLLYWOOD_SONGS: Song[] = [
     singer: 'Lata Mangeshkar',
     category: 'Bollywood songs',
     ragaGenre: 'Major',
+    speed: 'Medium',
     hindiLyrics: '',
     englishLyrics: '',
     musicalNotes: 'Film: Dil Apna Aur Preet Parai (1960) | Scale: C Major | Rhythm: Waltz (3/4)',
@@ -158,6 +195,7 @@ export const LATA_BOLLYWOOD_SONGS: Song[] = [
     singer: 'Lata Mangeshkar',
     category: 'Bollywood songs',
     ragaGenre: 'Major',
+    speed: 'Slow',
     hindiLyrics: '',
     englishLyrics: '',
     musicalNotes: 'Film: Shor (1972) | Scale: G Major | Taal: Keherwa (8 beats)',
@@ -172,6 +210,7 @@ export const LATA_BOLLYWOOD_SONGS: Song[] = [
     singer: 'Lata Mangeshkar',
     category: 'Bollywood songs',
     ragaGenre: 'Minor',
+    speed: 'Medium',
     hindiLyrics: '',
     englishLyrics: '',
     musicalNotes: 'Film: Aandhi (1975) | Scale: F# Minor | Taal: Dadra (6 beats)',
@@ -186,6 +225,7 @@ export const LATA_BOLLYWOOD_SONGS: Song[] = [
     singer: 'Lata Mangeshkar',
     category: 'Bollywood songs',
     ragaGenre: 'Major',
+    speed: 'Medium',
     hindiLyrics: '',
     englishLyrics: '',
     musicalNotes: 'Film: DDLJ (1995) | Scale: E Major | Taal: Keherwa',
@@ -200,6 +240,7 @@ export const LATA_BOLLYWOOD_SONGS: Song[] = [
     singer: 'Lata Mangeshkar',
     category: 'Bollywood songs',
     ragaGenre: 'Minor',
+    speed: 'Slow',
     hindiLyrics: '',
     englishLyrics: '',
     musicalNotes: 'Film: Mera Saaya (1966) | Scale: D Minor | Taal: Keherwa',
@@ -214,6 +255,7 @@ export const LATA_BOLLYWOOD_SONGS: Song[] = [
     singer: 'Lata Mangeshkar',
     category: 'Bollywood songs',
     ragaGenre: 'Major',
+    speed: 'Medium',
     hindiLyrics: '',
     englishLyrics: '',
     musicalNotes: 'Film: Prem Rog (1982) | Scale: F Major | Taal: Keherwa',
@@ -228,6 +270,7 @@ export const LATA_BOLLYWOOD_SONGS: Song[] = [
     singer: 'Lata Mangeshkar',
     category: 'Bollywood songs',
     ragaGenre: 'Minor',
+    speed: 'Slow',
     hindiLyrics: '',
     englishLyrics: '',
     musicalNotes: 'Film: Anamika (1973) | Scale: G Minor | Taal: Keherwa',
@@ -242,6 +285,7 @@ export const LATA_BOLLYWOOD_SONGS: Song[] = [
     singer: 'Lata Mangeshkar',
     category: 'Bollywood songs',
     ragaGenre: 'Sarang',
+    speed: 'Fast',
     hindiLyrics: '',
     englishLyrics: '',
     musicalNotes: 'Film: Nagin (1954) | Raag: Brindavani Sarang | Taal: Keherwa',
@@ -256,6 +300,7 @@ export const LATA_BOLLYWOOD_SONGS: Song[] = [
     singer: 'Lata Mangeshkar',
     category: 'Bollywood songs',
     ragaGenre: 'Sarang',
+    speed: 'Medium',
     hindiLyrics: '',
     englishLyrics: '',
     musicalNotes: 'Film: Milan (1967) | Raag: Sarang Ang | Taal: Keherwa',
@@ -303,12 +348,24 @@ export function sanitizeRagaGenre(value: string): RagaGenre {
   return 'Major';
 }
 
+export function sanitizeSongSpeed(value: string): SongSpeed {
+  if ((SONG_SPEEDS as readonly string[]).includes(value)) {
+    return value as SongSpeed;
+  }
+  const trimmed = value.trim().toLowerCase();
+  if (trimmed === 'fast') return 'Fast';
+  if (trimmed === 'slow') return 'Slow';
+  if (trimmed === 'medium') return 'Medium';
+  return 'Medium';
+}
+
 export function sanitizeSongDraft(draft: SongDraft): SongDraft {
   return {
     title: draft.title.trim().slice(0, SONG_LIMITS.TITLE_MAX),
     singer: draft.singer.trim().slice(0, SONG_LIMITS.SINGER_MAX),
     category: sanitizeCategory(draft.category),
     ragaGenre: sanitizeRagaGenre(draft.ragaGenre),
+    speed: sanitizeSongSpeed(draft.speed),
     hindiLyrics: draft.hindiLyrics.slice(0, SONG_LIMITS.HINDI_LYRICS_MAX),
     englishLyrics: draft.englishLyrics.slice(0, SONG_LIMITS.ENGLISH_LYRICS_MAX),
     musicalNotes: draft.musicalNotes.slice(0, SONG_LIMITS.MUSICAL_NOTES_MAX),
@@ -366,6 +423,7 @@ export function loadLocalSongs(): Song[] {
         singer: typeof item.singer === 'string' ? item.singer : '',
         category: sanitizeCategory(typeof item.category === 'string' ? item.category : ''),
         ragaGenre: sanitizeRagaGenre(typeof item.ragaGenre === 'string' ? item.ragaGenre : 'Major'),
+        speed: sanitizeSongSpeed(typeof item.speed === 'string' ? item.speed : 'Medium'),
         hindiLyrics: typeof item.hindiLyrics === 'string' ? item.hindiLyrics : '',
         englishLyrics: typeof item.englishLyrics === 'string' ? item.englishLyrics : '',
         musicalNotes: typeof item.musicalNotes === 'string' ? item.musicalNotes : '',
@@ -433,8 +491,13 @@ function mapSongDocs(
   docs: { id: string; data: () => Record<string, unknown> }[],
   fallbackUid: string
 ): Song[] {
+  const speedFallback = loadSpeedFallbackMap();
   const songs: Song[] = docs.map((docSnap) => {
     const data = docSnap.data();
+    const rawSpeed =
+      typeof data.speed === 'string'
+        ? data.speed
+        : speedFallback[docSnap.id] ?? 'Medium';
     return {
       id: docSnap.id,
       ownerId: typeof data.ownerId === 'string' ? data.ownerId : fallbackUid,
@@ -442,6 +505,7 @@ function mapSongDocs(
       singer: typeof data.singer === 'string' ? data.singer : '',
       category: sanitizeCategory(typeof data.category === 'string' ? data.category : ''),
       ragaGenre: sanitizeRagaGenre(typeof data.ragaGenre === 'string' ? data.ragaGenre : 'Major'),
+      speed: sanitizeSongSpeed(rawSpeed),
       hindiLyrics: typeof data.hindiLyrics === 'string' ? data.hindiLyrics : '',
       englishLyrics: typeof data.englishLyrics === 'string' ? data.englishLyrics : '',
       musicalNotes: typeof data.musicalNotes === 'string' ? data.musicalNotes : '',
@@ -454,7 +518,20 @@ function mapSongDocs(
   return songs;
 }
 
-function isPermissionDeniedError(error: unknown): boolean {
+export class FirestorePermissionError extends Error {
+  readonly operationType: OperationType;
+  readonly path: string;
+
+  constructor(operationType: OperationType, path: string) {
+    super(`Firestore permission denied for ${operationType} on ${path}`);
+    this.name = 'FirestorePermissionError';
+    this.operationType = operationType;
+    this.path = path;
+  }
+}
+
+export function isPermissionDeniedError(error: unknown): boolean {
+  if (error instanceof FirestorePermissionError) return true;
   const code = (error as { code?: string })?.code ?? '';
   const message = error instanceof Error ? error.message : String(error);
   return (
@@ -491,11 +568,7 @@ export function subscribeUserSongs(
           onFallbackLocal();
           return;
         }
-        try {
-          handleFirestoreError(error, OperationType.LIST, SONGS_COLLECTION);
-        } catch (wrapped) {
-          onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-        }
+        onError(error instanceof Error ? error : new Error(String(error)));
       }
     );
   };
@@ -522,11 +595,7 @@ export function subscribeUserSongs(
         startOwnerSubscription();
         return;
       }
-      try {
-        handleFirestoreError(error, OperationType.LIST, SONGS_COLLECTION);
-      } catch (wrapped) {
-        onError(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
-      }
+      onError(error instanceof Error ? error : new Error(String(error)));
     }
   );
 
@@ -539,12 +608,12 @@ export function subscribeUserSongs(
   };
 }
 
-export async function createCloudSong(
+function buildCreateSongPayload(
   uid: string,
-  draft: SongDraft,
-  includeVisibility = true
-): Promise<string> {
-  const clean = sanitizeSongDraft(draft);
+  clean: SongDraft,
+  includeVisibility: boolean,
+  includeSpeed = true
+): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     ownerId: uid,
     title: clean.title,
@@ -552,19 +621,62 @@ export async function createCloudSong(
     category: clean.category,
     ragaGenre: clean.ragaGenre,
     hindiLyrics: clean.hindiLyrics,
-    englishLyrics: clean.englishLyrics,
-    musicalNotes: clean.musicalNotes,
     isFavourite: clean.isFavourite,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (includeSpeed) {
+    payload.speed = clean.speed;
+  }
   if (includeVisibility) {
     payload.visibility = 'public';
   }
+  return payload;
+}
+
+export async function createCloudSong(
+  uid: string,
+  draft: SongDraft,
+  includeVisibility = true
+): Promise<string> {
+  const clean = sanitizeSongDraft(draft);
+  const songsCol = collection(db, SONGS_COLLECTION);
+
   try {
-    const docRef = await addDoc(collection(db, SONGS_COLLECTION), payload);
+    const docRef = await addDoc(
+      songsCol,
+      buildCreateSongPayload(uid, clean, includeVisibility, true)
+    );
     return docRef.id;
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      // Fallback if Firestore rules haven't been updated to allow `speed` yet
+      try {
+        const legacyRef = await addDoc(
+          songsCol,
+          buildCreateSongPayload(uid, clean, includeVisibility, false)
+        );
+        saveSpeedFallback(legacyRef.id, clean.speed);
+        return legacyRef.id;
+      } catch (legacyError) {
+        if (isPermissionDeniedError(legacyError)) {
+          try {
+            const retryRef = await addDoc(
+              songsCol,
+              buildCreateSongPayload(uid, clean, !includeVisibility, false)
+            );
+            saveSpeedFallback(retryRef.id, clean.speed);
+            return retryRef.id;
+          } catch (retryError) {
+            if (isPermissionDeniedError(retryError)) {
+              throw new FirestorePermissionError(OperationType.CREATE, SONGS_COLLECTION);
+            }
+            handleFirestoreError(retryError, OperationType.CREATE, SONGS_COLLECTION);
+          }
+        }
+        handleFirestoreError(legacyError, OperationType.CREATE, SONGS_COLLECTION);
+      }
+    }
     handleFirestoreError(error, OperationType.CREATE, SONGS_COLLECTION);
   }
 }
@@ -572,19 +684,37 @@ export async function createCloudSong(
 export async function updateCloudSong(songId: string, draft: SongDraft): Promise<void> {
   const clean = sanitizeSongDraft(draft);
   const path = `${SONGS_COLLECTION}/${songId}`;
+  const basePayload = {
+    title: clean.title,
+    singer: clean.singer,
+    category: clean.category,
+    ragaGenre: clean.ragaGenre,
+    hindiLyrics: clean.hindiLyrics,
+    englishLyrics: deleteField(),
+    musicalNotes: deleteField(),
+    isFavourite: clean.isFavourite,
+    visibility: 'public',
+    updatedAt: serverTimestamp(),
+  };
   try {
     await updateDoc(doc(db, SONGS_COLLECTION, songId), {
-      title: clean.title,
-      singer: clean.singer,
-      category: clean.category,
-      ragaGenre: clean.ragaGenre,
-      hindiLyrics: clean.hindiLyrics,
-      englishLyrics: clean.englishLyrics,
-      musicalNotes: clean.musicalNotes,
-      isFavourite: clean.isFavourite,
-      updatedAt: serverTimestamp(),
+      ...basePayload,
+      speed: clean.speed,
     });
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      // Fallback if Firestore rules haven't been updated to allow `speed` yet
+      try {
+        await updateDoc(doc(db, SONGS_COLLECTION, songId), basePayload);
+        saveSpeedFallback(songId, clean.speed);
+        return;
+      } catch (retryError) {
+        if (isPermissionDeniedError(retryError)) {
+          throw new FirestorePermissionError(OperationType.UPDATE, path);
+        }
+        handleFirestoreError(retryError, OperationType.UPDATE, path);
+      }
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -597,6 +727,9 @@ export async function toggleCloudFavourite(songId: string, isFavourite: boolean)
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      throw new FirestorePermissionError(OperationType.UPDATE, path);
+    }
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
@@ -606,8 +739,96 @@ export async function deleteCloudSong(songId: string): Promise<void> {
   try {
     await deleteDoc(doc(db, SONGS_COLLECTION, songId));
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      throw new FirestorePermissionError(OperationType.DELETE, path);
+    }
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+export async function deleteManyCloudSongs(songIds: string[]): Promise<void> {
+  const uniqueIds = Array.from(new Set(songIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return;
+
+  const CHUNK_SIZE = 400;
+  try {
+    for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+      const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const id of chunk) {
+        batch.delete(doc(db, SONGS_COLLECTION, id));
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      throw new FirestorePermissionError(OperationType.DELETE, SONGS_COLLECTION);
+    }
+    handleFirestoreError(error, OperationType.DELETE, SONGS_COLLECTION);
+  }
+}
+
+export interface BulkSongPatch {
+  category?: SongCategory;
+  ragaGenre?: RagaGenre;
+  speed?: SongSpeed;
+  isFavourite?: boolean;
+}
+
+export async function bulkUpdateCloudSongs(
+  songIds: string[],
+  patch: BulkSongPatch
+): Promise<void> {
+  const uniqueIds = Array.from(new Set(songIds.filter(Boolean)));
+  if (uniqueIds.length === 0) return;
+
+  const updatePayload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (patch.category !== undefined) {
+    updatePayload.category = sanitizeCategory(patch.category);
+  }
+  if (patch.ragaGenre !== undefined) {
+    updatePayload.ragaGenre = sanitizeRagaGenre(patch.ragaGenre);
+  }
+  if (patch.speed !== undefined) {
+    updatePayload.speed = sanitizeSongSpeed(patch.speed);
+  }
+  if (patch.isFavourite !== undefined) {
+    updatePayload.isFavourite = Boolean(patch.isFavourite);
+  }
+
+  const CHUNK_SIZE = 400;
+  try {
+    for (let i = 0; i < uniqueIds.length; i += CHUNK_SIZE) {
+      const chunk = uniqueIds.slice(i, i + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const id of chunk) {
+        batch.update(doc(db, SONGS_COLLECTION, id), updatePayload);
+      }
+      await batch.commit();
+    }
+  } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      if (patch.speed !== undefined) {
+        const cleanSpeed = sanitizeSongSpeed(patch.speed);
+        for (const id of uniqueIds) {
+          saveSpeedFallback(id, cleanSpeed);
+        }
+      }
+      throw new FirestorePermissionError(OperationType.UPDATE, SONGS_COLLECTION);
+    }
+    handleFirestoreError(error, OperationType.UPDATE, SONGS_COLLECTION);
+  }
+}
+
+export function getDefaultCatalogSongs(): Song[] {
+  const now = Date.now();
+  return [...CATALOG_SONGS, ...LATA_BOLLYWOOD_SONGS, ...STARTER_SONGS].map((song, idx) => ({
+    ...song,
+    createdAtMs: song.createdAtMs || now - idx * 1000,
+    updatedAtMs: now - idx * 1000,
+  }));
 }
 
 export async function importSongsToCloud(uid: string, songs: Song[]): Promise<number> {
@@ -622,6 +843,7 @@ export async function importSongsToCloud(uid: string, songs: Song[]): Promise<nu
         singer: song.singer,
         category: song.category,
         ragaGenre: song.ragaGenre,
+        speed: song.speed || 'Medium',
         hindiLyrics: song.hindiLyrics,
         englishLyrics: song.englishLyrics,
         musicalNotes: song.musicalNotes,
@@ -635,9 +857,8 @@ export async function importSongsToCloud(uid: string, songs: Song[]): Promise<nu
         singer: clean.singer,
         category: clean.category,
         ragaGenre: clean.ragaGenre,
+        speed: clean.speed,
         hindiLyrics: clean.hindiLyrics,
-        englishLyrics: clean.englishLyrics,
-        musicalNotes: clean.musicalNotes,
         isFavourite: clean.isFavourite,
         visibility: 'public',
         createdAt: serverTimestamp(),
@@ -647,6 +868,9 @@ export async function importSongsToCloud(uid: string, songs: Song[]): Promise<nu
     await batch.commit();
     return batchSongs.length;
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      throw new FirestorePermissionError(OperationType.WRITE, SONGS_COLLECTION);
+    }
     handleFirestoreError(error, OperationType.WRITE, SONGS_COLLECTION);
   }
 }

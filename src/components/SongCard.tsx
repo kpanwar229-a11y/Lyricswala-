@@ -5,6 +5,7 @@ import { Song } from '../types/song';
 interface SongCardProps {
   song: Song;
   t: Translations;
+  canEdit: boolean;
   canDelete: boolean;
   matchHint?: string;
   onOpen: (song: Song) => void;
@@ -19,6 +20,7 @@ interface SongCardProps {
 export function SongCard({
   song,
   t,
+  canEdit,
   canDelete,
   matchHint,
   onOpen,
@@ -54,6 +56,10 @@ export function SongCard({
             ·
           </span>
           <span className="text-[#FF85B0]">{t.ragaGenres[song.ragaGenre]}</span>
+          <span aria-hidden="true" className="text-[#8E7FB0]">
+            ·
+          </span>
+          <span className="text-[#FBBF4A]">{t.speeds[song.speed] ?? t.speeds.Medium}</span>
         </p>
 
         <p className="mt-2.5 text-sm text-[#DDD4F0] line-clamp-2 leading-relaxed font-devanagari whitespace-pre-line">
@@ -117,15 +123,17 @@ export function SongCard({
             <FileText className="w-4 h-4" />
           </button>
 
-          <button
-            type="button"
-            onClick={() => onEdit(song)}
-            aria-label={t.edit}
-            title={t.edit}
-            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-[#A89AC4] hover:text-white hover:bg-white/5 transition-colors"
-          >
-            <Edit3 className="w-4 h-4" />
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              onClick={() => onEdit(song)}
+              aria-label={t.edit}
+              title={t.edit}
+              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-[#A89AC4] hover:text-white hover:bg-white/5 transition-colors"
+            >
+              <Edit3 className="w-4 h-4" />
+            </button>
+          )}
 
           {canDelete && (
             <button

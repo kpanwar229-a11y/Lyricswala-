@@ -1,4 +1,4 @@
-import { RagaGenre, SongCategory } from '../types/song';
+import { RagaGenre, SongCategory, SongSpeed } from '../types/song';
 
 export type AppLanguage = 'en' | 'hi';
 
@@ -10,9 +10,17 @@ export interface Translations {
   connectingCloud: string;
   cloudConnectedLabel: string;
   signOut: string;
+  googleSignInBtn: string;
+  googleSigningIn: string;
+  googleWelcomeTitle: string;
+  googleWelcomeDesc: string;
+  googleContinueBtn: string;
+  adminPanelBtn: string;
   adminLoginBtn: string;
   adminLoggingIn: string;
   adminActiveLabel: string;
+  adminWelcomeToast: string;
+  userWelcomeToast: (name: string) => string;
   adminNotAllowedToast: string;
   adminOnlyDeleteToast: string;
   syncLocalBtn: (count: number) => string;
@@ -33,6 +41,11 @@ export interface Translations {
   adLabel: string;
   adPlaceholderTitle: string;
   adPlaceholderSub: string;
+  footerAbout: string;
+  footerContact: string;
+  footerPrivacy: string;
+  footerDisclaimer: string;
+  footerRights: string;
   selectCategoryHint: string;
   showAllQuickLink: string;
   showFavouritesQuickLink: string;
@@ -49,6 +62,7 @@ export interface Translations {
   fieldSingerPlaceholder: string;
   fieldCategory: string;
   fieldRagaGenre: string;
+  fieldSpeed: string;
   markFavourite: string;
   markedFavourite: string;
   fieldHindiLyrics: string;
@@ -135,6 +149,7 @@ export interface Translations {
   toastPdfError: string;
   categories: Record<SongCategory, string>;
   ragaGenres: Record<RagaGenre, string>;
+  speeds: Record<SongSpeed, string>;
 }
 
 export const TRANSLATIONS: Record<AppLanguage, Translations> = {
@@ -146,10 +161,18 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     connectingCloud: 'Connecting...',
     cloudConnectedLabel: 'Cloud Connected',
     signOut: 'Sign out',
-    adminLoginBtn: 'Admin',
+    googleSignInBtn: 'Sign in with Google',
+    googleSigningIn: 'Signing in...',
+    googleWelcomeTitle: 'Sign in with Google',
+    googleWelcomeDesc: 'Sign in with your Google account to view lyrics, save favourites, and download PDFs.',
+    googleContinueBtn: 'Continue with Google',
+    adminPanelBtn: 'Admin Panel',
+    adminLoginBtn: 'Sign in',
     adminLoggingIn: 'Signing in...',
     adminActiveLabel: 'Admin',
-    adminNotAllowedToast: 'Signed in as contributor. Only Admin can delete songs.',
+    adminWelcomeToast: 'Welcome back, Admin! Owner Admin Panel is now unlocked.',
+    userWelcomeToast: (name) => `Welcome, ${name}! Signed in with Google.`,
+    adminNotAllowedToast: 'Signed in as user. Admin Panel is restricted to the owner only.',
     adminOnlyDeleteToast: 'Only Admin can delete songs.',
     syncLocalBtn: (count) => `Upload ${count} local`,
     syncing: 'Syncing...',
@@ -169,6 +192,11 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     adLabel: 'Advertisement',
     adPlaceholderTitle: 'Google AdSense Ad Space',
     adPlaceholderSub: 'Connect your Google AdSense Publisher ID & Slot ID to show live Google ads here.',
+    footerAbout: 'About Us',
+    footerContact: 'Contact Us',
+    footerPrivacy: 'Privacy Policy',
+    footerDisclaimer: 'Disclaimer',
+    footerRights: 'All rights reserved.',
     selectCategoryHint: 'Select a Songs category above to see songs.',
     showAllQuickLink: 'Show all songs',
     showFavouritesQuickLink: 'Favourite songs',
@@ -185,6 +213,7 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     fieldSingerPlaceholder: 'e.g., Lata Mangeshkar, Kishore Kumar',
     fieldCategory: 'Songs category',
     fieldRagaGenre: 'Raga , genre',
+    fieldSpeed: 'Speed',
     markFavourite: 'Add to Favourite Songs',
     markedFavourite: 'Marked as Favourite',
     fieldHindiLyrics: 'Hindi Lyrics',
@@ -289,6 +318,11 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       Minor: 'Minor',
       Sarang: 'Sarang',
     },
+    speeds: {
+      Fast: 'Fast',
+      Slow: 'Slow',
+      Medium: 'Medium',
+    },
   },
   hi: {
     brandName: 'माई सॉन्ग्स लिरिक्स',
@@ -298,10 +332,18 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     connectingCloud: 'जुड़ रहा है...',
     cloudConnectedLabel: 'क्लाउड जुड़ा है',
     signOut: 'लॉग-आउट',
-    adminLoginBtn: 'एडमिन',
-    adminLoggingIn: 'लॉग-इन...',
+    googleSignInBtn: 'Google साइन इन',
+    googleSigningIn: 'साइन इन...',
+    googleWelcomeTitle: 'Google से साइन इन करें',
+    googleWelcomeDesc: 'लिरिक्स देखने, पसंदीदा गाने सेव करने और PDF डाउनलोड करने के लिए अपने Google खाते से साइन इन करें।',
+    googleContinueBtn: 'Google से जारी रखें',
+    adminPanelBtn: 'एडमिन पैनल',
+    adminLoginBtn: 'साइन इन',
+    adminLoggingIn: 'साइन इन...',
     adminActiveLabel: 'एडमिन',
-    adminNotAllowedToast: 'आप नए गाने जोड़ सकते हैं। डिलीट करने की अनुमति केवल एडमिन को है।',
+    adminWelcomeToast: 'स्वागत है, एडमिन! आपका प्राइवेट एडमिन पैनल अनलॉक हो गया है।',
+    userWelcomeToast: (name) => `स्वागत है, ${name}! Google से साइन इन हो गया।`,
+    adminNotAllowedToast: 'आप यूज़र के रूप में साइन इन हैं। एडमिन पैनल केवल ओनर के लिए है।',
     adminOnlyDeleteToast: 'गाना डिलीट करने की अनुमति केवल एडमिन को है।',
     syncLocalBtn: (count) => `${count} लोकल अपलोड करें`,
     syncing: 'सिंक हो रहा है...',
@@ -321,6 +363,11 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     adLabel: 'विज्ञापन',
     adPlaceholderTitle: 'Google AdSense विज्ञापन स्थान',
     adPlaceholderSub: 'लाइव Google विज्ञापन दिखाने के लिए अपना Google AdSense Publisher ID और Slot ID जोड़ें।',
+    footerAbout: 'हमारे बारे में (About Us)',
+    footerContact: 'संपर्क करें (Contact Us)',
+    footerPrivacy: 'गोपनीयता नीति (Privacy Policy)',
+    footerDisclaimer: 'अस्वीकरण (Disclaimer)',
+    footerRights: 'सर्वाधिकार सुरक्षित।',
     selectCategoryHint: 'गाने देखने के लिए ऊपर से गाने की कैटेगरी चुनें।',
     showAllQuickLink: 'सभी गाने देखें',
     showFavouritesQuickLink: 'पसंदीदा गाने',
@@ -337,6 +384,7 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     fieldSingerPlaceholder: 'जैसे: लता मंगेशकर, किशोर कुमार',
     fieldCategory: 'गाने की कैटेगरी (Songs category)',
     fieldRagaGenre: 'राग , शैली (Raga , genre)',
+    fieldSpeed: 'स्पीड (Speed)',
     markFavourite: 'पसंदीदा गानों में जोड़ें',
     markedFavourite: 'पसंदीदा में शामिल है',
     fieldHindiLyrics: 'हिंदी लिरिक्स',
@@ -440,6 +488,11 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
       Major: 'मेजर (Major)',
       Minor: 'माइनर (Minor)',
       Sarang: 'सारंग (Sarang)',
+    },
+    speeds: {
+      Fast: 'फ़ास्ट (Fast)',
+      Slow: 'स्लो (Slow)',
+      Medium: 'मीडियम (Medium)',
     },
   },
 };

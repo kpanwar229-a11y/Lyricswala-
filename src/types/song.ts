@@ -19,6 +19,10 @@ export const RAGA_GENRES = ['Major', 'Minor', 'Sarang'] as const;
 
 export type RagaGenre = (typeof RAGA_GENRES)[number];
 
+export const SONG_SPEEDS = ['Fast', 'Slow', 'Medium'] as const;
+
+export type SongSpeed = (typeof SONG_SPEEDS)[number];
+
 /**
  * Validation constants synchronized verbatim with firebase-blueprint.json
  */
@@ -30,6 +34,7 @@ export const SONG_LIMITS = {
   SINGER_MAX: 120,
   CATEGORY_MAX: 60,
   RAGA_GENRE_MAX: 40,
+  SPEED_MAX: 20,
   HINDI_LYRICS_MAX: 20000,
   ENGLISH_LYRICS_MAX: 20000,
   MUSICAL_NOTES_MAX: 15000,
@@ -42,6 +47,7 @@ export interface Song {
   singer: string;
   category: SongCategory;
   ragaGenre: RagaGenre;
+  speed: SongSpeed;
   hindiLyrics: string;
   englishLyrics: string;
   musicalNotes: string;
@@ -55,6 +61,7 @@ export interface SongDraft {
   singer: string;
   category: SongCategory;
   ragaGenre: RagaGenre;
+  speed: SongSpeed;
   hindiLyrics: string;
   englishLyrics: string;
   musicalNotes: string;
