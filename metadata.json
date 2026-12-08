@@ -1,0 +1,6 @@
+{
+  "name": "My Songs Lyrics",
+  "description": "A modern white and purple music-themed lyrics notebook to write, organize, favourite, search, and export Hindi lyrics, English lyrics, and musical notes as PDF or TXT.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

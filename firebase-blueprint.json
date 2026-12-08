@@ -1,0 +1,100 @@
+{
+  "entities": {
+    "Song": {
+      "title": "Song",
+      "description": "A user-owned song entry containing title, singer, category, Hindi lyrics, English lyrics, musical notes, and favourite status.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the song owner."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Title of the song."
+        },
+        "singer": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 120,
+          "description": "Singer or artist name."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "enum": [
+            "Bollywood",
+            "Bhakti",
+            "Ghazal",
+            "Sufi",
+            "Romantic",
+            "Classical",
+            "Folk",
+            "Pop",
+            "Indie",
+            "Other"
+          ],
+          "description": "Music category or genre."
+        },
+        "hindiLyrics": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20000,
+          "description": "Song lyrics written in Hindi (Devanagari or Romanized)."
+        },
+        "englishLyrics": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 20000,
+          "description": "Song lyrics or translation written in English."
+        },
+        "musicalNotes": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 15000,
+          "description": "Musical notes such as Sargam, chords, scale, and tempo."
+        },
+        "isFavourite": {
+          "type": "boolean",
+          "description": "Whether the song is marked as a favourite."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the song was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the song was last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "title",
+        "singer",
+        "category",
+        "hindiLyrics",
+        "englishLyrics",
+        "musicalNotes",
+        "isFavourite",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/songs/{songId}": {
+      "schema": {
+        "$ref": "#/entities/Song"
+      },
+      "description": "Collection of private songs owned by authenticated users."
+    }
+  }
+}

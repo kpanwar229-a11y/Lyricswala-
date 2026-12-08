@@ -1,0 +1,57 @@
+export const SONG_CATEGORIES = [
+  'Bollywood',
+  'Bhakti',
+  'Ghazal',
+  'Sufi',
+  'Romantic',
+  'Classical',
+  'Folk',
+  'Pop',
+  'Indie',
+  'Other',
+] as const;
+
+export type SongCategory = (typeof SONG_CATEGORIES)[number];
+
+/**
+ * Validation constants synchronized verbatim with firebase-blueprint.json
+ */
+export const SONG_LIMITS = {
+  OWNER_ID_MAX: 128,
+  OWNER_ID_PATTERN: /^[a-zA-Z0-9_-]+$/,
+  TITLE_MIN: 1,
+  TITLE_MAX: 160,
+  SINGER_MAX: 120,
+  CATEGORY_MAX: 40,
+  HINDI_LYRICS_MAX: 20000,
+  ENGLISH_LYRICS_MAX: 20000,
+  MUSICAL_NOTES_MAX: 15000,
+} as const;
+
+export interface Song {
+  id: string;
+  ownerId: string;
+  title: string;
+  singer: string;
+  category: SongCategory;
+  hindiLyrics: string;
+  englishLyrics: string;
+  musicalNotes: string;
+  isFavourite: boolean;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface SongDraft {
+  title: string;
+  singer: string;
+  category: SongCategory;
+  hindiLyrics: string;
+  englishLyrics: string;
+  musicalNotes: string;
+  isFavourite: boolean;
+}
+
+export type AppView = 'home' | 'library' | 'search' | 'favourites' | 'add' | 'edit' | 'detail';
+
+export type LyricTab = 'all' | 'hindi' | 'english' | 'notes';
