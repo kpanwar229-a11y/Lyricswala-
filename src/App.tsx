@@ -16,6 +16,7 @@ import {
   sanitizeSongDraft,
   saveLocalSongs,
   subscribeUserSongs,
+  syncUnsyncedLocalSongsToCloud,
   toggleCloudFavourite,
   updateCloudSong,
 } from './lib/songStorage';
@@ -313,11 +314,34 @@ function MySongsLyricsApp() {
       () => {
         setCloudMode('local');
         setLoadingCloud(false);
-      }
+      },
+      isAdmin
     );
 
     return unsubscribe;
-  }, [authReady, uid]);
+  }, [authReady, uid, isAdmin]);
+
+  const syncedLocalAttemptedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!isAdmin || !uid || cloudMode === 'local' || loadingCloud) return;
+    if (syncedLocalAttemptedRef.current === uid) return;
+    const unsyncedCandidates = localSongs.filter((s) => !isBundledPreloadedSongId(s.id));
+    if (unsyncedCandidates.length === 0) {
+      syncedLocalAttemptedRef.current = uid;
+      return;
+    }
+    syncedLocalAttemptedRef.current = uid;
+    void syncUnsyncedLocalSongsToCloud(uid, localSongs, cloudSongs).then((syncedIds) => {
+      if (syncedIds.length === 0) return;
+      const syncedSet = new Set(syncedIds);
+      setLocalSongs((prev) => {
+        const remaining = prev.filter((s) => !syncedSet.has(s.id));
+        saveLocalSongs(remaining);
+        return remaining;
+      });
+    });
+  }, [isAdmin, uid, cloudMode, loadingCloud, localSongs, cloudSongs]);
 
   const useCloudStorage = Boolean(uid && cloudMode !== 'local');
   const cloudSongIds = useMemo(() => new Set(cloudSongs.map((s) => s.id)), [cloudSongs]);
@@ -459,6 +483,45 @@ function MySongsLyricsApp() {
   const visibleSongs = useMemo(() => {
     return ragaSongs.filter((song) => (song.speed || 'Medium') === selectedSpeed);
   }, [ragaSongs, selectedSpeed]);
+
+  // Populated Raga + Speed buckets in the currently selected category (used for auto-jump on cloud load & quick-jump buttons)
+  const populatedBucketsInCategory = useMemo(() => {
+    const buckets: { raga: RagaGenre; speed: SongSpeed; count: number }[] = [];
+    for (const rg of RAGA_GENRES) {
+      for (const sp of SONG_SPEEDS) {
+        const count = categorySongs.filter(
+          (s) => s.ragaGenre === rg && (s.speed || 'Medium') === sp
+        ).length;
+        if (count > 0) {
+          buckets.push({ raga: rg, speed: sp, count });
+        }
+      }
+    }
+    return buckets;
+  }, [categorySongs]);
+
+  // When cloud songs finish loading (or change), automatically open the first populated Raga + Speed tab if the current one is empty
+  const prevCloudSigRef = useRef<string>('');
+  useEffect(() => {
+    const cloudSig = `${cloudSongs.length}:${cloudSongs.map((s) => s.id).join(',')}`;
+    if (cloudSig === prevCloudSigRef.current) return;
+    prevCloudSigRef.current = cloudSig;
+
+    if (!shouldShowSongs || categorySongs.length === 0 || visibleSongs.length > 0) return;
+    const first = populatedBucketsInCategory[0];
+    if (first) {
+      setSelectedRaga(first.raga);
+      setSelectedSpeed(first.speed);
+    }
+  }, [
+    cloudSongs,
+    shouldShowSongs,
+    categorySongs.length,
+    visibleSongs.length,
+    populatedBucketsInCategory,
+    setSelectedRaga,
+    setSelectedSpeed,
+  ]);
 
   const handleSelectRagaWithAutoSpeed = useCallback(
     (nextRaga: RagaGenre) => {
@@ -1360,28 +1423,80 @@ function MySongsLyricsApp() {
                 </div>
               ) : visibleSongs.length === 0 ? (
                 <div className="bg-[#160D2B]/80 border border-[#322154] rounded-2xl p-7 text-center">
-                  <h2 className="font-display text-lg font-bold text-white">
-                    {lang === 'hi'
-                      ? `इस कैटेगरी में अभी कोई ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} गाना नहीं है`
-                      : `No ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} songs in this category yet`}
-                  </h2>
-                  <p className="mt-1 text-sm text-[#B4A6D1]">
-                    {isAdmin
-                      ? t.emptyCategoryDesc
-                      : lang === 'hi'
-                        ? 'जल्द ही नए गाने जोड़े जाएंगे।'
-                        : 'New songs will be added here soon.'}
-                  </p>
-                  {isAdmin && (
-                    <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={handleOpenAddModal}
-                        className="min-h-[44px] px-5 py-2 rounded-xl bg-[#FF3B7F] hover:bg-[#E62E6E] text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        {t.newSongBtn}
-                      </button>
-                    </div>
+                  {authReady && !user && songs.length === 0 ? (
+                    <>
+                      <h2 className="font-display text-lg font-bold text-white">
+                        {lang === 'hi'
+                          ? 'गाने देखने के लिए Google से लॉगिन करें'
+                          : 'Sign in with Google to view songs'}
+                      </h2>
+                      <p className="mt-1 text-sm text-[#B4A6D1]">
+                        {lang === 'hi'
+                          ? 'लॉगिन करते ही इस कैटेगरी के सभी गाने और हिंदी लिरिक्स दिखने लगेंगे।'
+                          : 'Sign in with your Google account to view all songs and Hindi lyrics.'}
+                      </p>
+                      <div className="mt-4 flex justify-center">
+                        <button
+                          type="button"
+                          onClick={handleGoogleSignIn}
+                          disabled={authBusy}
+                          className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 rounded-xl bg-white hover:bg-[#F5F0FF] text-[#170C2B] text-sm font-bold disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          {authBusy ? t.googleSigningIn : t.googleContinueBtn}
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <h2 className="font-display text-lg font-bold text-white">
+                        {lang === 'hi'
+                          ? `इस कैटेगरी में अभी कोई ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} गाना नहीं है`
+                          : `No ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} songs in this category yet`}
+                      </h2>
+                      {populatedBucketsInCategory.length > 0 ? (
+                        <div className="mt-3 space-y-2.5">
+                          <p className="text-sm text-[#D6CBEB]">
+                            {lang === 'hi'
+                              ? 'इस कैटेगरी के गाने नीचे दिए गए राग / स्पीड में मौजूद हैं:'
+                              : 'Songs in this category are available under:'}
+                          </p>
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            {populatedBucketsInCategory.map((bucket) => (
+                              <button
+                                key={`${bucket.raga}-${bucket.speed}`}
+                                type="button"
+                                onClick={() => {
+                                  setSelectedRaga(bucket.raga);
+                                  setSelectedSpeed(bucket.speed);
+                                }}
+                                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FBBF4A] hover:bg-[#F3B034] text-[#170C2B] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                              >
+                                {t.ragaGenres[bucket.raga]} · {t.speeds[bucket.speed]} ({bucket.count})
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="mt-1 text-sm text-[#B4A6D1]">
+                          {isAdmin
+                            ? t.emptyCategoryDesc
+                            : lang === 'hi'
+                              ? 'जल्द ही नए गाने जोड़े जाएंगे।'
+                              : 'New songs will be added here soon.'}
+                        </p>
+                      )}
+                      {isAdmin && (
+                        <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                          <button
+                            type="button"
+                            onClick={handleOpenAddModal}
+                            className="min-h-[44px] px-5 py-2 rounded-xl bg-[#FF3B7F] hover:bg-[#E62E6E] text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            {t.newSongBtn}
+                          </button>
+                        </div>
+                      )}
+                    </>
                   )}
                 </div>
               ) : (

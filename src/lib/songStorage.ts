@@ -285,31 +285,83 @@ export function subscribeUserSongs(
   uid: string,
   onData: (songs: Song[], mode: Exclude<CloudSyncMode, 'local'>) => void,
   onFallbackLocal: () => void,
-  onError: (err: Error) => void
+  onError: (err: Error) => void,
+  isAdmin = false
 ): () => void {
   let active = true;
-  let unsubscribeCurrent: (() => void) | null = null;
+  let unsubscribeShared: (() => void) | null = null;
+  let unsubscribeOwner: (() => void) | null = null;
+  const healedIds = new Set<string>();
 
-  const startOwnerSubscription = () => {
+  let latestSharedSongs: Song[] = [];
+  let latestOwnerSongs: Song[] = [];
+  let sharedReady = false;
+  let ownerReady = false;
+  let currentMode: Exclude<CloudSyncMode, 'local'> = 'shared';
+
+  const emitMerged = () => {
     if (!active) return;
+    if (!isAdmin) {
+      onData(currentMode === 'shared' ? latestSharedSongs : latestOwnerSongs, currentMode);
+      return;
+    }
+    const byId = new Map<string, Song>();
+    for (const s of latestSharedSongs) byId.set(s.id, s);
+    for (const s of latestOwnerSongs) byId.set(s.id, s);
+    const merged = Array.from(byId.values());
+    merged.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+    onData(merged, currentMode);
+  };
+
+  const healMissingVisibility = (
+    docs: { id: string; data: () => Record<string, unknown> }[]
+  ) => {
+    if (!isAdmin) return;
+    for (const docSnap of docs) {
+      if (healedIds.has(docSnap.id)) continue;
+      const data = docSnap.data();
+      if (data.visibility !== 'public') {
+        healedIds.add(docSnap.id);
+        void updateDoc(doc(db, SONGS_COLLECTION, docSnap.id), {
+          visibility: 'public',
+          englishLyrics: deleteField(),
+          musicalNotes: deleteField(),
+          updatedAt: serverTimestamp(),
+        }).catch(() => {
+          // Ignore if legacy rules block visibility healing
+        });
+      }
+    }
+  };
+
+  const startOwnerSubscription = (asPrimary: boolean) => {
+    if (!active || unsubscribeOwner) return;
     const ownerQuery = query(
       collection(db, SONGS_COLLECTION),
       where('ownerId', '==', uid),
       limit(200)
     );
-    unsubscribeCurrent = onSnapshot(
+    unsubscribeOwner = onSnapshot(
       ownerQuery,
       (snapshot) => {
         if (!active) return;
-        onData(mapSongDocs(snapshot.docs, uid), 'personal');
+        ownerReady = true;
+        healMissingVisibility(snapshot.docs);
+        latestOwnerSongs = mapSongDocs(snapshot.docs, uid);
+        if (asPrimary) {
+          currentMode = 'personal';
+        }
+        emitMerged();
       },
       (error) => {
         if (!active) return;
-        if (isPermissionDeniedError(error)) {
-          onFallbackLocal();
-          return;
+        if (asPrimary) {
+          if (isPermissionDeniedError(error)) {
+            onFallbackLocal();
+            return;
+          }
+          onError(error instanceof Error ? error : new Error(String(error)));
         }
-        onError(error instanceof Error ? error : new Error(String(error)));
       }
     );
   };
@@ -320,33 +372,99 @@ export function subscribeUserSongs(
     limit(200)
   );
 
-  unsubscribeCurrent = onSnapshot(
+  unsubscribeShared = onSnapshot(
     sharedQuery,
     (snapshot) => {
       if (!active) return;
-      onData(mapSongDocs(snapshot.docs, uid), 'shared');
+      sharedReady = true;
+      currentMode = 'shared';
+      latestSharedSongs = mapSongDocs(snapshot.docs, uid);
+      emitMerged();
     },
     (error) => {
       if (!active) return;
       if (isPermissionDeniedError(error)) {
-        if (unsubscribeCurrent) {
-          unsubscribeCurrent();
-          unsubscribeCurrent = null;
+        if (unsubscribeShared) {
+          unsubscribeShared();
+          unsubscribeShared = null;
         }
-        startOwnerSubscription();
+        if (ownerReady) {
+          currentMode = 'personal';
+          emitMerged();
+        } else {
+          startOwnerSubscription(true);
+        }
         return;
       }
-      onError(error instanceof Error ? error : new Error(String(error)));
+      if (!sharedReady && !ownerReady) {
+        onError(error instanceof Error ? error : new Error(String(error)));
+      }
     }
   );
 
+  // For admin, also listen to ownerId docs so any legacy doc missing `visibility: 'public'` is recovered & healed
+  if (isAdmin) {
+    startOwnerSubscription(false);
+  }
+
   return () => {
     active = false;
-    if (unsubscribeCurrent) {
-      unsubscribeCurrent();
-      unsubscribeCurrent = null;
+    if (unsubscribeShared) {
+      unsubscribeShared();
+      unsubscribeShared = null;
+    }
+    if (unsubscribeOwner) {
+      unsubscribeOwner();
+      unsubscribeOwner = null;
     }
   };
+}
+
+export async function syncUnsyncedLocalSongsToCloud(
+  uid: string,
+  localSongs: Song[],
+  cloudSongs: Song[]
+): Promise<string[]> {
+  const candidates = localSongs.filter((s) => !isBundledPreloadedSongId(s.id));
+  if (candidates.length === 0) return [];
+
+  const existingKeys = new Set(
+    cloudSongs.map((s) => `${s.category.trim().toLowerCase()}::${s.title.trim().toLowerCase()}`)
+  );
+  const existingIds = new Set(cloudSongs.map((s) => s.id));
+  const syncedLocalIds: string[] = [];
+
+  for (const song of candidates) {
+    const key = `${song.category.trim().toLowerCase()}::${song.title.trim().toLowerCase()}`;
+    if (existingIds.has(song.id) || existingKeys.has(key)) {
+      syncedLocalIds.push(song.id);
+      continue;
+    }
+    try {
+      await createCloudSong(
+        uid,
+        {
+          title: song.title,
+          singer: song.singer,
+          category: song.category,
+          ragaGenre: song.ragaGenre,
+          speed: song.speed || 'Medium',
+          hindiLyrics: song.hindiLyrics,
+          englishLyrics: '',
+          musicalNotes: '',
+          isFavourite: song.isFavourite,
+        },
+        true
+      );
+      existingKeys.add(key);
+      syncedLocalIds.push(song.id);
+    } catch {
+      // Stop trying if cloud write is currently rejected
+      break;
+    }
+  }
+
+  return syncedLocalIds;
 }
 
 function buildCreateSongPayload(
