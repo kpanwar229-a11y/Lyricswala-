@@ -26,14 +26,70 @@ import {
   SongSpeed,
 } from '../types/song';
 
+import {
+  createEmptyRhythmLists,
+  isValidSpecialRhythmId,
+  parseRhythmSongLines,
+  RhythmSongLists,
+  SPECIAL_RHYTHMS,
+  SpecialRhythmId,
+} from '../types/rhythm';
+
 const LOCAL_STORAGE_KEY = 'my_songs_lyrics_local_v1';
 const LOCAL_SPEED_FALLBACK_KEY = 'my_songs_lyrics_speed_map_v1';
+const LOCAL_RHYTHM_LISTS_KEY = 'my_songs_lyrics_rhythm_lists_v1';
 const LEGACY_LATA_SEED_FLAG = 'my_songs_lyrics_seed_lata_v1';
 const LEGACY_ALL_CATEGORIES_SEED_FLAG = 'my_songs_lyrics_seed_all_categories_v2';
 const SONGS_COLLECTION = 'songs';
+const RHYTHM_LIST_SINGER_MARKER = '__RHYTHM_LIST__';
+const RHYTHM_LIST_TITLE_PREFIX = '__RHYTHM_LIST__::';
 
 export function isBundledPreloadedSongId(id: string): boolean {
   return id.startsWith('cat-') || id.startsWith('catalog-') || id.startsWith('starter-');
+}
+
+function isRhythmListDoc(data: Record<string, unknown>): boolean {
+  return (
+    data.singer === RHYTHM_LIST_SINGER_MARKER ||
+    (typeof data.title === 'string' && data.title.startsWith(RHYTHM_LIST_TITLE_PREFIX))
+  );
+}
+
+function extractRhythmId(data: Record<string, unknown>): SpecialRhythmId | null {
+  if (typeof data.title !== 'string') return null;
+  if (!data.title.startsWith(RHYTHM_LIST_TITLE_PREFIX)) return null;
+  const raw = data.title.slice(RHYTHM_LIST_TITLE_PREFIX.length).trim();
+  return isValidSpecialRhythmId(raw) ? raw : null;
+}
+
+export function loadLocalRhythmLists(): RhythmSongLists {
+  const empty = createEmptyRhythmLists();
+  try {
+    const raw = window.localStorage.getItem(LOCAL_RHYTHM_LISTS_KEY);
+    if (!raw) return empty;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return empty;
+    const record = parsed as Record<string, unknown>;
+    for (const item of SPECIAL_RHYTHMS) {
+      const val = record[item.id];
+      if (Array.isArray(val)) {
+        empty[item.id] = val
+          .filter((entry): entry is string => typeof entry === 'string' && entry.trim().length > 0)
+          .map((entry) => entry.trim().slice(0, 180));
+      }
+    }
+    return empty;
+  } catch {
+    return empty;
+  }
+}
+
+export function saveLocalRhythmLists(lists: RhythmSongLists): void {
+  try {
+    window.localStorage.setItem(LOCAL_RHYTHM_LISTS_KEY, JSON.stringify(lists));
+  } catch {
+    // Ignore storage quota issues
+  }
 }
 
 function loadSpeedFallbackMap(): Record<string, SongSpeed> {
@@ -228,18 +284,47 @@ export function isAdminAccount(email: string | null | undefined, emailVerified?:
   return Boolean(emailVerified) && email.trim().toLowerCase() === ADMIN_EMAIL;
 }
 
-function mapSongDocs(
+interface RhythmDocRecord {
+  docId: string;
+  songs: string[];
+  updatedAtMs: number;
+}
+
+function partitionSongAndRhythmDocs(
   docs: { id: string; data: () => Record<string, unknown> }[],
   fallbackUid: string
-): Song[] {
+): {
+  songs: Song[];
+  rhythms: Partial<Record<SpecialRhythmId, RhythmDocRecord>>;
+} {
   const speedFallback = loadSpeedFallbackMap();
-  const songs: Song[] = docs.map((docSnap) => {
+  const songs: Song[] = [];
+  const rhythms: Partial<Record<SpecialRhythmId, RhythmDocRecord>> = {};
+
+  for (const docSnap of docs) {
     const data = docSnap.data();
+    if (isRhythmListDoc(data)) {
+      const rhythmId = extractRhythmId(data);
+      if (rhythmId) {
+        const updatedAtMs = timestampToMs(data.updatedAt);
+        const existing = rhythms[rhythmId];
+        if (!existing || updatedAtMs >= existing.updatedAtMs) {
+          const rawText = typeof data.hindiLyrics === 'string' ? data.hindiLyrics : '';
+          rhythms[rhythmId] = {
+            docId: docSnap.id,
+            songs: parseRhythmSongLines(rawText),
+            updatedAtMs,
+          };
+        }
+      }
+      continue;
+    }
+
     const rawSpeed =
       typeof data.speed === 'string'
         ? data.speed
         : speedFallback[docSnap.id] ?? 'Medium';
-    return {
+    songs.push({
       id: docSnap.id,
       ownerId: typeof data.ownerId === 'string' ? data.ownerId : fallbackUid,
       title: typeof data.title === 'string' ? data.title : 'Untitled Song',
@@ -253,10 +338,11 @@ function mapSongDocs(
       isFavourite: Boolean(data.isFavourite),
       createdAtMs: timestampToMs(data.createdAt),
       updatedAtMs: timestampToMs(data.updatedAt),
-    };
-  });
+    });
+  }
+
   songs.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-  return songs;
+  return { songs, rhythms };
 }
 
 export class FirestorePermissionError extends Error {
@@ -286,7 +372,11 @@ export function subscribeUserSongs(
   onData: (songs: Song[], mode: Exclude<CloudSyncMode, 'local'>) => void,
   onFallbackLocal: () => void,
   onError: (err: Error) => void,
-  isAdmin = false
+  isAdmin = false,
+  onRhythmLists?: (
+    lists: RhythmSongLists,
+    docIds: Partial<Record<SpecialRhythmId, string>>
+  ) => void
 ): () => void {
   let active = true;
   let unsubscribeShared: (() => void) | null = null;
@@ -295,12 +385,39 @@ export function subscribeUserSongs(
 
   let latestSharedSongs: Song[] = [];
   let latestOwnerSongs: Song[] = [];
+  let latestSharedRhythms: Partial<Record<SpecialRhythmId, RhythmDocRecord>> = {};
+  let latestOwnerRhythms: Partial<Record<SpecialRhythmId, RhythmDocRecord>> = {};
   let sharedReady = false;
   let ownerReady = false;
   let currentMode: Exclude<CloudSyncMode, 'local'> = 'shared';
 
+  const emitRhythms = () => {
+    if (!onRhythmLists) return;
+    const lists = createEmptyRhythmLists();
+    const docIds: Partial<Record<SpecialRhythmId, string>> = {};
+    const sources = isAdmin
+      ? [latestSharedRhythms, latestOwnerRhythms]
+      : [currentMode === 'shared' ? latestSharedRhythms : latestOwnerRhythms];
+
+    for (const item of SPECIAL_RHYTHMS) {
+      let best: RhythmDocRecord | undefined;
+      for (const src of sources) {
+        const rec = src[item.id];
+        if (rec && (!best || rec.updatedAtMs >= best.updatedAtMs)) {
+          best = rec;
+        }
+      }
+      if (best) {
+        lists[item.id] = best.songs;
+        docIds[item.id] = best.docId;
+      }
+    }
+    onRhythmLists(lists, docIds);
+  };
+
   const emitMerged = () => {
     if (!active) return;
+    emitRhythms();
     if (!isAdmin) {
       onData(currentMode === 'shared' ? latestSharedSongs : latestOwnerSongs, currentMode);
       return;
@@ -339,7 +456,7 @@ export function subscribeUserSongs(
     const ownerQuery = query(
       collection(db, SONGS_COLLECTION),
       where('ownerId', '==', uid),
-      limit(200)
+      limit(250)
     );
     unsubscribeOwner = onSnapshot(
       ownerQuery,
@@ -347,7 +464,9 @@ export function subscribeUserSongs(
         if (!active) return;
         ownerReady = true;
         healMissingVisibility(snapshot.docs);
-        latestOwnerSongs = mapSongDocs(snapshot.docs, uid);
+        const partitioned = partitionSongAndRhythmDocs(snapshot.docs, uid);
+        latestOwnerSongs = partitioned.songs;
+        latestOwnerRhythms = partitioned.rhythms;
         if (asPrimary) {
           currentMode = 'personal';
         }
@@ -369,7 +488,7 @@ export function subscribeUserSongs(
   const sharedQuery = query(
     collection(db, SONGS_COLLECTION),
     where('visibility', '==', 'public'),
-    limit(200)
+    limit(250)
   );
 
   unsubscribeShared = onSnapshot(
@@ -378,7 +497,9 @@ export function subscribeUserSongs(
       if (!active) return;
       sharedReady = true;
       currentMode = 'shared';
-      latestSharedSongs = mapSongDocs(snapshot.docs, uid);
+      const partitioned = partitionSongAndRhythmDocs(snapshot.docs, uid);
+      latestSharedSongs = partitioned.songs;
+      latestSharedRhythms = partitioned.rhythms;
       emitMerged();
     },
     (error) => {
@@ -418,6 +539,33 @@ export function subscribeUserSongs(
       unsubscribeOwner = null;
     }
   };
+}
+
+export async function saveCloudRhythmList(
+  uid: string,
+  rhythmId: SpecialRhythmId,
+  songs: string[],
+  existingDocId?: string,
+  includeVisibility = true
+): Promise<string> {
+  const joinedList = songs.join('\n').slice(0, SONG_LIMITS.HINDI_LYRICS_MAX);
+  const draft: SongDraft = {
+    title: `${RHYTHM_LIST_TITLE_PREFIX}${rhythmId}`,
+    singer: RHYTHM_LIST_SINGER_MARKER,
+    category: 'My show playlist',
+    ragaGenre: 'Major',
+    speed: 'Medium',
+    hindiLyrics: joinedList,
+    englishLyrics: '',
+    musicalNotes: '',
+    isFavourite: false,
+  };
+
+  if (existingDocId) {
+    await updateCloudSong(existingDocId, draft);
+    return existingDocId;
+  }
+  return createCloudSong(uid, draft, includeVisibility);
 }
 
 export async function syncUnsyncedLocalSongsToCloud(

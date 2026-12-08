@@ -12,8 +12,11 @@ import {
   isAdminAccount,
   isBundledPreloadedSongId,
   isPermissionDeniedError,
+  loadLocalRhythmLists,
   loadLocalSongs,
   sanitizeSongDraft,
+  saveCloudRhythmList,
+  saveLocalRhythmLists,
   saveLocalSongs,
   subscribeUserSongs,
   syncUnsyncedLocalSongsToCloud,
@@ -46,7 +49,14 @@ import { ConfirmModal } from './components/ConfirmModal';
 import { Toast, ToastState } from './components/Toast';
 import { InfoPageId, InfoPageModal } from './components/InfoPageModal';
 import { PaidPdfStoreSection } from './components/PaidPdfStoreSection';
+import { SpecialRhythmSection } from './components/SpecialRhythmSection';
 import { AdminPanelModal } from './components/AdminPanelModal';
+import {
+  createEmptyRhythmLists,
+  RhythmSongLists,
+  SPECIAL_RHYTHMS,
+  SpecialRhythmId,
+} from './types/rhythm';
 
 type CategorySelection = '' | 'ALL' | 'FAVOURITES' | SongCategory;
 
@@ -182,6 +192,15 @@ function MySongsLyricsApp() {
   const [authBusy, setAuthBusy] = useState(false);
 
   const [localSongs, setLocalSongs] = useState<Song[]>(() => loadLocalSongs());
+  const [localRhythmLists, setLocalRhythmLists] = useState<RhythmSongLists>(() =>
+    loadLocalRhythmLists()
+  );
+  const [cloudRhythmLists, setCloudRhythmLists] = useState<RhythmSongLists>(() =>
+    createEmptyRhythmLists()
+  );
+  const [cloudRhythmDocIds, setCloudRhythmDocIds] = useState<
+    Partial<Record<SpecialRhythmId, string>>
+  >({});
   const [userFavOverrides, setUserFavOverrides] = useState<Record<string, boolean>>(() =>
     loadUserFavOverrides()
   );
@@ -294,6 +313,8 @@ function MySongsLyricsApp() {
   useEffect(() => {
     if (!authReady || !uid) {
       setCloudSongs([]);
+      setCloudRhythmLists(createEmptyRhythmLists());
+      setCloudRhythmDocIds({});
       setCloudMode('local');
       setLoadingCloud(false);
       return;
@@ -315,7 +336,11 @@ function MySongsLyricsApp() {
         setCloudMode('local');
         setLoadingCloud(false);
       },
-      isAdmin
+      isAdmin,
+      (lists, docIds) => {
+        setCloudRhythmLists(lists);
+        setCloudRhythmDocIds(docIds);
+      }
     );
 
     return unsubscribe;
@@ -372,6 +397,67 @@ function MySongsLyricsApp() {
       song.id in userFavOverrides ? { ...song, isFavourite: userFavOverrides[song.id] } : song
     );
   }, [useCloudStorage, cloudSongs, localSongs, cloudSongIds, isAdmin, userFavOverrides]);
+
+  const rhythmLists = useMemo<RhythmSongLists>(() => {
+    if (!useCloudStorage) {
+      return localRhythmLists;
+    }
+    if (!isAdmin) {
+      return cloudRhythmLists;
+    }
+    const merged = createEmptyRhythmLists();
+    for (const item of SPECIAL_RHYTHMS) {
+      const hasCloudDoc = Boolean(cloudRhythmDocIds[item.id]);
+      merged[item.id] = hasCloudDoc ? cloudRhythmLists[item.id] : localRhythmLists[item.id];
+    }
+    return merged;
+  }, [useCloudStorage, isAdmin, cloudRhythmLists, cloudRhythmDocIds, localRhythmLists]);
+
+  const handleSaveRhythmList = useCallback(
+    async (rhythmId: SpecialRhythmId, nextSongs: string[]): Promise<boolean> => {
+      if (!isAdmin) return false;
+      const updatedLocal: RhythmSongLists = {
+        ...localRhythmLists,
+        [rhythmId]: nextSongs,
+      };
+      setLocalRhythmLists(updatedLocal);
+      saveLocalRhythmLists(updatedLocal);
+
+      if (useCloudStorage && uid) {
+        try {
+          const docId = await saveCloudRhythmList(
+            uid,
+            rhythmId,
+            nextSongs,
+            cloudRhythmDocIds[rhythmId],
+            cloudMode === 'shared'
+          );
+          setCloudRhythmDocIds((prev) => ({ ...prev, [rhythmId]: docId }));
+          showToast(
+            lang === 'hi'
+              ? `लिस्ट सेव हो गई (${nextSongs.length} गाने)।`
+              : `Saved song list (${nextSongs.length} songs).`
+          );
+          return true;
+        } catch {
+          showToast(
+            lang === 'hi'
+              ? `लिस्ट इस डिवाइस में सेव हो गई (${nextSongs.length} गाने)।`
+              : `Saved song list on this device (${nextSongs.length} songs).`
+          );
+          return true;
+        }
+      }
+
+      showToast(
+        lang === 'hi'
+          ? `लिस्ट सेव हो गई (${nextSongs.length} गाने)।`
+          : `Saved song list (${nextSongs.length} songs).`
+      );
+      return true;
+    },
+    [isAdmin, localRhythmLists, useCloudStorage, uid, cloudRhythmDocIds, cloudMode, showToast, lang]
+  );
 
   const handleGoogleSignIn = async () => {
     setAuthBusy(true);
@@ -1525,6 +1611,19 @@ function MySongsLyricsApp() {
 
         {/* Paid ₹49 Category-Wise PDF Songbooks Store (Coming Soon) */}
         <PaidPdfStoreSection lang={lang} />
+
+        {/* Special Rhythm Songs (Dadra, Rupak, Deepchandi, Vilmbit Kahrawa, Teen Tal, Japtal — List Only) */}
+        <SpecialRhythmSection
+          lang={lang}
+          rhythmLists={rhythmLists}
+          isAdmin={isAdmin}
+          isSignedIn={Boolean(user)}
+          authReady={authReady}
+          authBusy={authBusy}
+          loadingCloud={loadingCloud}
+          onGoogleSignIn={() => void handleGoogleSignIn()}
+          onSaveRhythmList={handleSaveRhythmList}
+        />
       </main>
 
       {/* Website Footer: About Us, Contact Us, Privacy Policy, Disclaimer */}
