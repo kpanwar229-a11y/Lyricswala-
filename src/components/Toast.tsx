@@ -20,20 +20,20 @@ export function Toast({ toast, onDismiss }: ToastProps) {
     <div
       role="status"
       aria-live="polite"
-      className="fixed bottom-20 md:bottom-6 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md pointer-events-auto"
+      className="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-2rem)] max-w-md pointer-events-auto"
     >
       <div
-        className={`flex items-center justify-between gap-3 px-4 py-3 rounded-2xl shadow-lg border ${
+        className={`flex items-center justify-between gap-3 px-4 py-3 rounded-2xl shadow-2xl border ${
           isError
-            ? 'bg-red-50 border-red-200 text-red-900'
-            : 'bg-[#1A132B] border-[#342652] text-white'
+            ? 'bg-[#2C1020] border-red-400/50 text-red-100'
+            : 'bg-[#1D1136] border-[#D8A33E]/60 text-white'
         }`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           {isError ? (
-            <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+            <AlertCircle className="w-4 h-4 text-red-400 shrink-0" />
           ) : (
-            <CheckCircle2 className="w-4 h-4 text-[#C4B5FD] shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#FBBF4A] shrink-0" />
           )}
           <span className="text-sm font-medium truncate">{toast.message}</span>
         </div>
@@ -41,9 +41,7 @@ export function Toast({ toast, onDismiss }: ToastProps) {
           type="button"
           onClick={onDismiss}
           aria-label="Dismiss notification"
-          className={`min-h-[36px] min-w-[36px] -mr-1.5 flex items-center justify-center rounded-lg transition-colors ${
-            isError ? 'hover:bg-red-100 text-red-700' : 'hover:bg-white/10 text-white/80'
-          }`}
+          className="min-h-[36px] min-w-[36px] -mr-1.5 flex items-center justify-center rounded-lg hover:bg-white/10 text-white/80 transition-colors"
         >
           <X className="w-4 h-4" />
         </button>

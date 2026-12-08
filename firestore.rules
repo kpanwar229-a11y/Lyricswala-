@@ -16,6 +16,13 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'kpanwar229@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -31,18 +38,31 @@ service cloud.firestore {
     function isValidCategory(category) {
       return category is string &&
         category.size() >= 1 &&
-        category.size() <= 40 &&
+        category.size() <= 60 &&
         category in [
-          'Bollywood',
-          'Bhakti',
-          'Ghazal',
-          'Sufi',
-          'Romantic',
-          'Classical',
-          'Folk',
-          'Pop',
-          'Indie',
-          'Other'
+          'Wedding Songs',
+          'Birthday songs',
+          'Band Party Song',
+          'Orchestra Collection',
+          'Mayra Songs',
+          'Rajasthani Mand',
+          'Garba , Dandiya Songs',
+          'Jain songs',
+          'Hindi bhajan',
+          'Bollywood songs',
+          'Qawwali',
+          'My show playlist'
+        ];
+    }
+
+    function isValidRagaGenre(ragaGenre) {
+      return ragaGenre is string &&
+        ragaGenre.size() >= 1 &&
+        ragaGenre.size() <= 40 &&
+        ragaGenre in [
+          'Major',
+          'Minor',
+          'Sarang'
         ];
     }
 
@@ -53,10 +73,12 @@ service cloud.firestore {
         'title',
         'singer',
         'category',
+        'ragaGenre',
         'hindiLyrics',
         'englishLyrics',
         'musicalNotes',
         'isFavourite',
+        'visibility',
         'createdAt',
         'updatedAt'
       ]) &&
@@ -65,10 +87,12 @@ service cloud.firestore {
         'title',
         'singer',
         'category',
+        'ragaGenre',
         'hindiLyrics',
         'englishLyrics',
         'musicalNotes',
         'isFavourite',
+        'visibility',
         'createdAt',
         'updatedAt'
       ]) &&
@@ -76,13 +100,13 @@ service cloud.firestore {
       data.ownerId.size() >= 1 &&
       data.ownerId.size() <= 128 &&
       data.ownerId.matches('^[a-zA-Z0-9_\\-]+$') &&
-      data.ownerId == request.auth.uid &&
       data.title is string &&
       data.title.size() >= 1 &&
       data.title.size() <= 160 &&
       data.singer is string &&
       data.singer.size() <= 120 &&
       isValidCategory(data.category) &&
+      isValidRagaGenre(data.ragaGenre) &&
       data.hindiLyrics is string &&
       data.hindiLyrics.size() <= 20000 &&
       data.englishLyrics is string &&
@@ -90,58 +114,72 @@ service cloud.firestore {
       data.musicalNotes is string &&
       data.musicalNotes.size() <= 15000 &&
       data.isFavourite is bool &&
+      data.visibility is string &&
+      data.visibility.size() >= 1 &&
+      data.visibility.size() <= 20 &&
+      data.visibility == 'public' &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
 
+    // Admin roster: never client-writable
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && request.auth.uid == adminId;
+      allow list, create, update, delete: if false;
+    }
+
     match /songs/{songId} {
-      // Single-document read enforces path hardening and strict ownership
+      // Shared songbook read access for signed-in users & admin
       allow get: if isSignedIn() &&
         isValidId(songId) &&
-        existing().ownerId == request.auth.uid;
+        (existing().visibility == 'public' || existing().ownerId == request.auth.uid || isAdmin());
 
-      // Secure list query enforces ownership directly on resource.data
       allow list: if isSignedIn() &&
-        existing().ownerId == request.auth.uid;
+        (existing().visibility == 'public' || existing().ownerId == request.auth.uid || isAdmin());
 
-      // Create enforces verified user, path ID validation, schema blueprint, and server timestamps
+      // All verified users can add songs
       allow create: if isSignedIn() &&
         isVerifiedUser() &&
         isValidId(songId) &&
         isValidSong(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time;
 
-      // Action-Based Update enforces validation helper first, immutability, temporal integrity, and strict affectedKeys
+      // Admin or the song's original author can update song details
       allow update: if isSignedIn() &&
         isVerifiedUser() &&
         isValidId(songId) &&
         isValidSong(incoming()) &&
-        existing().ownerId == request.auth.uid &&
         incoming().ownerId == existing().ownerId &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time &&
         (
-          // Action: Toggle Favourite
-          incoming().diff(existing()).affectedKeys().hasOnly(['isFavourite', 'updatedAt']) ||
-          // Action: Edit Song Content
-          incoming().diff(existing()).affectedKeys().hasOnly([
-            'title',
-            'singer',
-            'category',
-            'hindiLyrics',
-            'englishLyrics',
-            'musicalNotes',
-            'isFavourite',
-            'updatedAt'
-          ])
+          isAdmin() ||
+          (
+            existing().ownerId == request.auth.uid &&
+            (
+              incoming().diff(existing()).affectedKeys().hasOnly(['isFavourite', 'updatedAt']) ||
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title',
+                'singer',
+                'category',
+                'ragaGenre',
+                'hindiLyrics',
+                'englishLyrics',
+                'musicalNotes',
+                'isFavourite',
+                'updatedAt'
+              ])
+            )
+          )
         );
 
-      // Delete enforces verified owner and path ID validation
+      // STRICT ADMIN-ONLY DELETE: Only the app owner/admin can delete songs
       allow delete: if isSignedIn() &&
         isVerifiedUser() &&
         isValidId(songId) &&
-        existing().ownerId == request.auth.uid;
+        isAdmin();
     }
   }
 }

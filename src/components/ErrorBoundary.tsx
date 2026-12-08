@@ -50,19 +50,17 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
   render(): React.ReactNode {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#FAF9FC] flex items-center justify-center p-6">
-          <div className="w-full max-w-md bg-white border border-[#E9E3F5] rounded-2xl p-6 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-[#F4EEFF] text-[#6D28D9] flex items-center justify-center mx-auto mb-4">
+        <div className="min-h-screen bg-[#0E081A] flex items-center justify-center p-6">
+          <div className="w-full max-w-md bg-[#180F2D] border border-[#3B2861] rounded-2xl p-6 text-center">
+            <div className="w-12 h-12 rounded-2xl bg-[#FF3B7F]/15 text-[#FF3B7F] flex items-center justify-center mx-auto mb-4">
               <AlertCircle className="w-6 h-6" />
             </div>
-            <h1 className="font-display text-xl font-bold text-[#1A132B] mb-2">
-              Unable to continue
-            </h1>
-            <p className="text-sm text-[#5D5275] mb-6 leading-relaxed">{this.state.message}</p>
+            <h1 className="font-display text-xl font-bold text-white mb-2">Unable to continue</h1>
+            <p className="text-sm text-[#C7BBE0] mb-6 leading-relaxed">{this.state.message}</p>
             <button
               type="button"
               onClick={this.handleReset}
-              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#6D28D9] text-white text-sm font-semibold hover:bg-[#5B21B6] transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FF3B7F] text-white text-sm font-semibold hover:bg-[#E62E6E] transition-colors whitespace-nowrap"
             >
               <RotateCcw className="w-4 h-4" />
               Reload App

@@ -1,17 +1,23 @@
 export const SONG_CATEGORIES = [
-  'Bollywood',
-  'Bhakti',
-  'Ghazal',
-  'Sufi',
-  'Romantic',
-  'Classical',
-  'Folk',
-  'Pop',
-  'Indie',
-  'Other',
+  'Wedding Songs',
+  'Birthday songs',
+  'Band Party Song',
+  'Orchestra Collection',
+  'Mayra Songs',
+  'Rajasthani Mand',
+  'Garba , Dandiya Songs',
+  'Jain songs',
+  'Hindi bhajan',
+  'Bollywood songs',
+  'Qawwali',
+  'My show playlist',
 ] as const;
 
 export type SongCategory = (typeof SONG_CATEGORIES)[number];
+
+export const RAGA_GENRES = ['Major', 'Minor', 'Sarang'] as const;
+
+export type RagaGenre = (typeof RAGA_GENRES)[number];
 
 /**
  * Validation constants synchronized verbatim with firebase-blueprint.json
@@ -22,7 +28,8 @@ export const SONG_LIMITS = {
   TITLE_MIN: 1,
   TITLE_MAX: 160,
   SINGER_MAX: 120,
-  CATEGORY_MAX: 40,
+  CATEGORY_MAX: 60,
+  RAGA_GENRE_MAX: 40,
   HINDI_LYRICS_MAX: 20000,
   ENGLISH_LYRICS_MAX: 20000,
   MUSICAL_NOTES_MAX: 15000,
@@ -34,6 +41,7 @@ export interface Song {
   title: string;
   singer: string;
   category: SongCategory;
+  ragaGenre: RagaGenre;
   hindiLyrics: string;
   englishLyrics: string;
   musicalNotes: string;
@@ -46,12 +54,11 @@ export interface SongDraft {
   title: string;
   singer: string;
   category: SongCategory;
+  ragaGenre: RagaGenre;
   hindiLyrics: string;
   englishLyrics: string;
   musicalNotes: string;
   isFavourite: boolean;
 }
-
-export type AppView = 'home' | 'library' | 'search' | 'favourites' | 'add' | 'edit' | 'detail';
 
 export type LyricTab = 'all' | 'hindi' | 'english' | 'notes';

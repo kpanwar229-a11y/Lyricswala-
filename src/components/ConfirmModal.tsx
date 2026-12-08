@@ -37,7 +37,7 @@ export function ConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#1A132B]/45 backdrop-blur-xs p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/70 backdrop-blur-xs p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="confirm-modal-title"
@@ -46,20 +46,17 @@ export function ConfirmModal({
       }}
     >
       <div
-        className="w-full sm:max-w-md bg-white rounded-t-3xl sm:rounded-2xl border border-[#E9E3F5] p-6 pb-safe sm:pb-6 shadow-xl"
+        className="w-full sm:max-w-md bg-[#180E2D] rounded-t-3xl sm:rounded-2xl border border-[#3B2861] p-6 pb-safe sm:pb-6 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="w-10 h-1.5 bg-[#E2DAF2] rounded-full mx-auto mb-5 sm:hidden" />
+        <div className="w-10 h-1.5 bg-[#3D2B63] rounded-full mx-auto mb-5 sm:hidden" />
 
         <div className="flex items-start justify-between gap-4 mb-3">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-red-50 text-red-600 flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-xl bg-red-500/15 text-red-400 flex items-center justify-center shrink-0">
               <Trash2 className="w-5 h-5" />
             </div>
-            <h2
-              id="confirm-modal-title"
-              className="font-display text-lg font-bold text-[#1A132B]"
-            >
+            <h2 id="confirm-modal-title" className="font-display text-lg font-bold text-white">
               {title}
             </h2>
           </div>
@@ -68,20 +65,20 @@ export function ConfirmModal({
             onClick={onCancel}
             disabled={isBusy}
             aria-label="Close dialog"
-            className="min-h-[44px] min-w-[44px] -mr-2 -mt-2 flex items-center justify-center rounded-xl text-[#5D5275] hover:bg-[#F5F1FC] transition-colors"
+            className="min-h-[44px] min-w-[44px] -mr-2 -mt-2 flex items-center justify-center rounded-xl text-[#A99BC4] hover:bg-white/10 transition-colors"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <p className="text-sm text-[#5D5275] leading-relaxed mb-6">{description}</p>
+        <p className="text-sm text-[#C7BBE0] leading-relaxed mb-6">{description}</p>
 
         <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-3">
           <button
             type="button"
             onClick={onCancel}
             disabled={isBusy}
-            className="min-h-[46px] px-5 py-2.5 rounded-xl border border-[#DFD6F2] bg-white text-sm font-semibold text-[#3C2F59] hover:bg-[#F7F4FD] transition-colors whitespace-nowrap"
+            className="min-h-[46px] px-5 py-2.5 rounded-xl border border-[#44316B] bg-[#120A22] text-sm font-semibold text-[#E6DEF5] hover:bg-[#1E1338] transition-colors whitespace-nowrap"
           >
             {cancelLabel}
           </button>

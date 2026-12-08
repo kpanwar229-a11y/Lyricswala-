@@ -1,28 +1,22 @@
-# Security Specification — My Songs Lyrics
+# Security Specification — My Songs Lyrics (Admin-Only Delete RBAC)
 
 ## 1. Data Invariants
-
-1. **Ownership Isolation**: Every document in `/songs/{songId}` MUST contain an `ownerId` matching the authenticated, email-verified user's `request.auth.uid`. No user may read, list, update, or delete another user's song.
-2. **Strict Schema Enforcement**: Every write (`create` and `update`) MUST pass `isValidSong(incoming())` enforcing exact allowed keys (`hasAll` + `hasOnly`), data types, enum allowlist for `category`, and explicit `.size()` upper bounds on all strings.
-3. **Immutability**: `ownerId` and `createdAt` are immutable after creation.
-4. **Temporal Integrity**: `createdAt` MUST equal `request.time` on create; `updatedAt` MUST equal `request.time` on both create and update.
-5. **Path Hardening**: All single-document operations (`get`, `create`, `update`, `delete`) validate `songId` via `isValidId(songId)` (`^[a-zA-Z0-9_\-]+$`, max 128 chars).
-6. **Zero PII Storage**: No user PII documents are stored in Firestore; auth profile metadata stays solely in Firebase Auth client state.
-7. **Default Deny**: All unmatched collections are denied by a top-level catch-all rule (`match /{document=**} { allow read, write: if false; }`).
+1. **Shared Addition, Admin-Only Deletion**: Any authenticated, email-verified user can add songs (`allow create`) with `ownerId == request.auth.uid` and `visibility == 'public'`.
+2. **Strict Admin Delete Gate**: ONLY the bootstrapped admin (`kpanwar229@gmail.com` with `email_verified == true`) or a user listed in `/admins/{uid}` can delete any song (`allow delete`). Non-admin users — even the song's creator — are denied deletion.
+3. **Strict Schema & Bounds**: Every song write is validated by `isValidSong(incoming())` enforcing exact allowed keys (`hasAll` + `hasOnly`), string length limits, allowed category/raga enums, and `request.time` timestamps.
+4. **Immutable Ownership & Creation Time**: `ownerId` and `createdAt` can never change on update.
+5. **Protected Admin Roster**: `/admins/{adminId}` is never writable from any client SDK (`allow create, update, delete: if false`).
 
 ## 2. The "Dirty Dozen" Adversarial Payloads
-
-All 12 payloads below MUST evaluate to `PERMISSION_DENIED`:
-
-1. **Unauthenticated Create**: Creating a song when `request.auth == null`.
-2. **Unverified Email Write**: Creating or updating a song with `request.auth.token.email_verified == false`.
-3. **Identity Spoofing on Create**: Setting `ownerId: "victim-uid"` when `request.auth.uid == "attacker-uid"`.
-4. **Shadow / Ghost Field Injection**: Including extra key `"isAdmin": true` or `"isVerified": true` on create or update.
-5. **Path ID Poisoning**: Creating or getting `/songs/invalid..id$$$with<script>` or a 300-character document ID.
-6. **Invalid Category Enum**: Setting `category: "HackedGenre"` outside the allowlisted categories.
-7. **Oversized Title / Denial of Wallet**: Setting `title` to a 500-character string (`> 160` max) or `hindiLyrics` to `> 20000` chars.
-8. **Empty Title Bypass**: Setting `title: ""` (`< 1` min length).
-9. **Client Timestamp Forgery**: Providing a client-fabricated `createdAt` or `updatedAt` that does not match `request.time`.
-10. **Immutable Field Tampering**: Updating `ownerId` or `createdAt` on an existing song.
-11. **Value Poisoning on Allowed Key**: Updating `isFavourite` to `"yes"` (string instead of boolean) or `title` to `12345` (number).
-12. **Cross-User Read / List / Delete**: Reading, querying without `ownerId == request.auth.uid`, updating, or deleting a song belonging to another user.
+1. **Non-Admin Delete Attempt**: Regular verified user attempts `delete` on their own song -> `PERMISSION_DENIED`.
+2. **Unverified Admin Email Spoof**: User with `email == 'kpanwar229@gmail.com'` and `email_verified == false` attempts `delete` -> `PERMISSION_DENIED`.
+3. **Self-Promotion to Admin**: Non-admin attempts `create` on `/admins/{uid}` -> `PERMISSION_DENIED`.
+4. **Identity Spoofing on Create**: User sets `ownerId` to another UID -> `PERMISSION_DENIED`.
+5. **Shadow / Ghost Field Injection**: User adds `isAdmin: true` to song payload -> `PERMISSION_DENIED`.
+6. **Oversized Document ID Poisoning**: Document ID > 128 chars or invalid chars -> `PERMISSION_DENIED`.
+7. **Invalid Category Injection**: `category: "Hacked"` not in allowlist -> `PERMISSION_DENIED`.
+8. **Invalid Raga/Genre Injection**: `ragaGenre: "Unknown"` -> `PERMISSION_DENIED`.
+9. **Oversized Lyrics DoW Payload**: `hindiLyrics` > 20,000 chars -> `PERMISSION_DENIED`.
+10. **Client Timestamp Forgery**: `createdAt` or `updatedAt` != `request.time` -> `PERMISSION_DENIED`.
+11. **Owner Hijack on Update**: Modifying `ownerId` during `update` -> `PERMISSION_DENIED`.
+12. **Unauthenticated Write**: Anonymous/unauthenticated `create` or `delete` -> `PERMISSION_DENIED`.

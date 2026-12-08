@@ -15,31 +15,19 @@ export function formatSongAsText(
   section: 'all' | 'hindi' | 'english' | 'notes' = 'all'
 ): string {
   if (section === 'hindi') {
-    return `${song.title}${song.singer ? ` — ${song.singer}` : ''}\n\n${song.hindiLyrics || '(No Hindi lyrics added)'}`;
-  }
-  if (section === 'english') {
-    return `${song.title}${song.singer ? ` — ${song.singer}` : ''}\n\n${song.englishLyrics || '(No English lyrics added)'}`;
-  }
-  if (section === 'notes') {
-    return `${song.title}${song.singer ? ` — ${song.singer}` : ''}\n\n${song.musicalNotes || '(No musical notes added)'}`;
+    return `${song.title}\n\n${song.hindiLyrics || '(No Hindi lyrics added)'}`;
   }
 
   const lines: string[] = [
     song.title,
     '='.repeat(Math.min(Math.max(song.title.length, 16), 56)),
-    `Singer: ${song.singer || 'Unknown Artist'}`,
     `Category: ${song.category}`,
+    `Raga / Genre: ${song.ragaGenre}`,
     '',
   ];
 
   if (song.hindiLyrics.trim()) {
     lines.push('--- HINDI LYRICS ---', song.hindiLyrics.trim(), '');
-  }
-  if (song.englishLyrics.trim()) {
-    lines.push('--- ENGLISH LYRICS ---', song.englishLyrics.trim(), '');
-  }
-  if (song.musicalNotes.trim()) {
-    lines.push('--- MUSICAL NOTES ---', song.musicalNotes.trim(), '');
   }
 
   lines.push('Saved with My Songs Lyrics');
@@ -222,8 +210,8 @@ export async function exportSongAsPdf(song: Song): Promise<void> {
       ctx.font = '500 22px "Plus Jakarta Sans", "Noto Sans Devanagari", sans-serif';
       ctx.fillStyle = '#5D5275';
       const meta = [
-        song.singer ? `Singer: ${song.singer}` : 'Singer: Unspecified',
         song.category,
+        `Raga/Genre: ${song.ragaGenre}`,
         song.isFavourite ? 'Favourite' : null,
       ]
         .filter(Boolean)
@@ -242,25 +230,15 @@ export async function exportSongAsPdf(song: Song): Promise<void> {
     return { canvas, ctx, y };
   };
 
-  // Build ordered render blocks
+  // Build ordered render blocks (Hindi Lyrics only)
   const blocks: RenderBlock[] = [];
   if (song.hindiLyrics.trim()) {
     blocks.push({ type: 'heading', text: 'Hindi Lyrics' });
     blocks.push({ type: 'body', text: song.hindiLyrics.trim() });
     blocks.push({ type: 'spacer' });
   }
-  if (song.englishLyrics.trim()) {
-    blocks.push({ type: 'heading', text: 'English Lyrics' });
-    blocks.push({ type: 'body', text: song.englishLyrics.trim() });
-    blocks.push({ type: 'spacer' });
-  }
-  if (song.musicalNotes.trim()) {
-    blocks.push({ type: 'heading', text: 'Musical Notes & Chords' });
-    blocks.push({ type: 'mono', text: song.musicalNotes.trim() });
-    blocks.push({ type: 'spacer' });
-  }
   if (blocks.length === 0) {
-    blocks.push({ type: 'body', text: 'No lyrics or musical notes have been added to this song yet.' });
+    blocks.push({ type: 'body', text: 'No Hindi lyrics have been added to this song yet.' });
   }
 
   let current = createPage(0);

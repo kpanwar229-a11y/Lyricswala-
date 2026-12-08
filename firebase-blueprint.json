@@ -2,7 +2,7 @@
   "entities": {
     "Song": {
       "title": "Song",
-      "description": "A user-owned song entry containing title, singer, category, Hindi lyrics, English lyrics, musical notes, and favourite status.",
+      "description": "A user-owned song entry containing title, singer, category, raga/genre, Hindi lyrics, English lyrics, musical notes, and favourite status.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -16,7 +16,7 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 160,
-          "description": "Title of the song."
+          "description": "Song name or title."
         },
         "singer": {
           "type": "string",
@@ -27,32 +27,45 @@
         "category": {
           "type": "string",
           "minLength": 1,
+          "maxLength": 60,
+          "enum": [
+            "Wedding Songs",
+            "Birthday songs",
+            "Band Party Song",
+            "Orchestra Collection",
+            "Mayra Songs",
+            "Rajasthani Mand",
+            "Garba , Dandiya Songs",
+            "Jain songs",
+            "Hindi bhajan",
+            "Bollywood songs",
+            "Qawwali",
+            "My show playlist"
+          ],
+          "description": "Band party song category."
+        },
+        "ragaGenre": {
+          "type": "string",
+          "minLength": 1,
           "maxLength": 40,
           "enum": [
-            "Bollywood",
-            "Bhakti",
-            "Ghazal",
-            "Sufi",
-            "Romantic",
-            "Classical",
-            "Folk",
-            "Pop",
-            "Indie",
-            "Other"
+            "Major",
+            "Minor",
+            "Sarang"
           ],
-          "description": "Music category or genre."
+          "description": "Raga or scale genre."
         },
         "hindiLyrics": {
           "type": "string",
           "minLength": 0,
           "maxLength": 20000,
-          "description": "Song lyrics written in Hindi (Devanagari or Romanized)."
+          "description": "Song lyrics written in Hindi."
         },
         "englishLyrics": {
           "type": "string",
           "minLength": 0,
           "maxLength": 20000,
-          "description": "Song lyrics or translation written in English."
+          "description": "Song lyrics or transliteration written in English."
         },
         "musicalNotes": {
           "type": "string",
@@ -63,6 +76,15 @@
         "isFavourite": {
           "type": "boolean",
           "description": "Whether the song is marked as a favourite."
+        },
+        "visibility": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "enum": [
+            "public"
+          ],
+          "description": "Shared visibility of the song so all users can read and contribute."
         },
         "createdAt": {
           "type": "string",
@@ -80,12 +102,33 @@
         "title",
         "singer",
         "category",
+        "ragaGenre",
         "hindiLyrics",
         "englishLyrics",
         "musicalNotes",
         "isFavourite",
+        "visibility",
         "createdAt",
         "updatedAt"
+      ]
+    },
+    "Admin": {
+      "title": "Admin",
+      "description": "Trusted admin marker document granting delete privileges.",
+      "type": "object",
+      "properties": {
+        "role": {
+          "type": "string",
+          "enum": [
+            "admin"
+          ],
+          "minLength": 1,
+          "maxLength": 20,
+          "description": "Fixed admin role."
+        }
+      },
+      "required": [
+        "role"
       ]
     }
   },
@@ -94,7 +137,13 @@
       "schema": {
         "$ref": "#/entities/Song"
       },
-      "description": "Collection of private songs owned by authenticated users."
+      "description": "Shared collection of songs where all users can add songs, but only the admin can delete them."
+    },
+    "/admins/{adminId}": {
+      "schema": {
+        "$ref": "#/entities/Admin"
+      },
+      "description": "Read-only admin roster managed outside the client."
     }
   }
 }
