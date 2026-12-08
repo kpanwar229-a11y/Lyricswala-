@@ -9,8 +9,8 @@ import {
   createCloudSong,
   deleteCloudSong,
   deleteManyCloudSongs,
-  getDefaultCatalogSongs,
   isAdminAccount,
+  isBundledPreloadedSongId,
   isPermissionDeniedError,
   loadLocalSongs,
   sanitizeSongDraft,
@@ -326,19 +326,19 @@ function MySongsLyricsApp() {
     let base: Song[];
     if (!useCloudStorage) {
       base = localSongs;
+    } else if (!isAdmin) {
+      // Signed-in regular users see strictly the live cloud songs added by the admin
+      base = cloudSongs;
     } else {
+      // Admin sees live cloud songs plus any unsynced admin-added local songs
       const merged = [...cloudSongs];
       for (const localSong of localSongs) {
-        if (!cloudSongIds.has(localSong.id) && !localSong.id.startsWith('starter-')) {
+        if (!cloudSongIds.has(localSong.id) && !isBundledPreloadedSongId(localSong.id)) {
           merged.push(localSong);
         }
       }
-      if (merged.length === 0) {
-        base = localSongs;
-      } else {
-        merged.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-        base = merged;
-      }
+      merged.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+      base = merged;
     }
 
     if (isAdmin || Object.keys(userFavOverrides).length === 0) {
@@ -881,28 +881,6 @@ function MySongsLyricsApp() {
     }
   };
 
-  const handleAdminRestoreDefaultSongs = async (): Promise<void> => {
-    if (!isAdmin) return;
-    const defaults = getDefaultCatalogSongs();
-    const existingIds = new Set(localSongs.map((s) => s.id));
-    const missing = defaults.filter((s) => !existingIds.has(s.id));
-    if (missing.length === 0) {
-      showToast(
-        lang === 'hi'
-          ? 'सभी डिफ़ॉल्ट गाने पहले से मौजूद हैं।'
-          : 'All default songs are already in the library.'
-      );
-      return;
-    }
-    const merged = [...localSongs, ...missing];
-    setLocalSongs(merged);
-    saveLocalSongs(merged);
-    showToast(
-      lang === 'hi'
-        ? `${missing.length} डिफ़ॉल्ट गाने वापस जुड़ गए।`
-        : `Restored ${missing.length} default songs.`
-    );
-  };
 
   const handleCopySong = async (song: Song, section: LyricTab = 'all') => {
     const text = formatSongAsText(song, section);
@@ -1553,7 +1531,6 @@ function MySongsLyricsApp() {
           onDeleteAllSongs={handleAdminDeleteAllSongs}
           onBulkUpdateSongs={handleAdminBulkUpdateSongs}
           onImportBackupSongs={handleAdminImportBackupSongs}
-          onRestoreDefaultSongs={handleAdminRestoreDefaultSongs}
           onNotify={showToast}
         />
       )}

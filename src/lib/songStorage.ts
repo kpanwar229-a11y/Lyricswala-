@@ -26,13 +26,15 @@ import {
   SongSpeed,
 } from '../types/song';
 
-import { CATALOG_SONGS } from '../data/catalogSongs';
-
 const LOCAL_STORAGE_KEY = 'my_songs_lyrics_local_v1';
 const LOCAL_SPEED_FALLBACK_KEY = 'my_songs_lyrics_speed_map_v1';
-const LATA_SEED_FLAG = 'my_songs_lyrics_seed_lata_v1';
-const ALL_CATEGORIES_SEED_FLAG = 'my_songs_lyrics_seed_all_categories_v2';
+const LEGACY_LATA_SEED_FLAG = 'my_songs_lyrics_seed_lata_v1';
+const LEGACY_ALL_CATEGORIES_SEED_FLAG = 'my_songs_lyrics_seed_all_categories_v2';
 const SONGS_COLLECTION = 'songs';
+
+export function isBundledPreloadedSongId(id: string): boolean {
+  return id.startsWith('cat-') || id.startsWith('catalog-') || id.startsWith('starter-');
+}
 
 function loadSpeedFallbackMap(): Record<string, SongSpeed> {
   try {
@@ -62,253 +64,6 @@ function saveSpeedFallback(songId: string, speed: SongSpeed): void {
   }
 }
 
-export const STARTER_SONGS: Song[] = [
-  {
-    id: 'starter-payoji-maine',
-    ownerId: 'local',
-    title: 'Payoji Maine Ram Ratan Dhan Payo',
-    singer: 'Meera Bai (Traditional)',
-    category: 'Hindi bhajan',
-    ragaGenre: 'Major',
-    speed: 'Medium',
-    hindiLyrics: `पायो जी मैंने राम रतन धन पायो
-वस्तु अमोलक दी मेरे सतगुरु
-कृपा करि अपनायो
-
-जनम जनम की पूंजी पाई
-जग में सभी खोवायो
-खरचै न खूटै, चोर न लूटै
-दिन दिन बढ़त सवायो
-
-सत की नाव खेवटिया सतगुरु
-भवसागर तर आयो
-मीरा के प्रभु गिरिधर नागर
-हरख हरख जस गायो`,
-    englishLyrics: `Payoji maine Ram ratan dhan payo
-Vastu amolak di mere Satguru
-Kripa kari apnayo
-
-Janam janam ki poonji paayi
-Jag mein sabhi khovayo
-Kharchai na khootai, chor na lootai
-Din din badhat savayo
-
-Sat ki naav khevatiya Satguru
-Bhavsagar tar aayo
-Meera ke Prabhu Giridhar Nagar
-Harakh harakh jas gaayo`,
-    musicalNotes: `Scale: C# Major (Kali 1) | Taal: Keherwa (8 beats)
-Sthayi:
-Pa  Pa  Ma  Ga  Re  Sa  |  Re  Ga  Ma  Pa  Dha  Pa
-Chords:
-[C#] Payoji maine [F#] Ram ratan [G#] dhan [C#] payo`,
-    isFavourite: true,
-    createdAtMs: Date.now() - 86400000 * 3,
-    updatedAtMs: Date.now() - 86400000 * 1,
-  },
-  {
-    id: 'starter-kesariya-balam',
-    ownerId: 'local',
-    title: 'Kesariya Balam Padharo Mhare Desh',
-    singer: 'Traditional Rajasthani',
-    category: 'Rajasthani Mand',
-    ragaGenre: 'Sarang',
-    speed: 'Slow',
-    hindiLyrics: `केसरिया बालम आओ नी
-पधारो म्हारे देश रे
-पधारो म्हारे देश
-
-अल्लाह जिलाई बाई री तान में
-गूंजे मरुधरा रो संदेश रे
-पधारो म्हारे देश`,
-    englishLyrics: `Kesariya balam aao ni
-Padharo mhare desh re
-Padharo mhare desh`,
-    musicalNotes: `Scale: D / Sarang Feel | Taal: Keherwa / Dadra
-Sargam Alap:
-Ni(l) Sa Re Ma Pa Ni Sa' | Sa' Ni Pa Ma Re Sa`,
-    isFavourite: true,
-    createdAtMs: Date.now() - 86400000 * 2,
-    updatedAtMs: Date.now() - 3600000 * 5,
-  },
-  {
-    id: 'starter-baraat-dhol-dhun',
-    ownerId: 'local',
-    title: 'Shaadi Baraat Welcome Dhun',
-    singer: 'Band Party Set',
-    category: 'Band Party Song',
-    ragaGenre: 'Minor',
-    speed: 'Fast',
-    hindiLyrics: `बजे शहनाई आज आँगन में
-सजी है बारात सुहानी
-नाचो गाओ मिलके सब यारों
-आई है रूत मस्तानी`,
-    englishLyrics: `Baje shehnai aaj aangan mein
-Saji hai baraat suhani
-Nacho gaao milke sab yaaron
-Aayi hai rut mastani`,
-    musicalNotes: `Scale: A Minor | Tempo: 122 BPM | Brass + Dhol Beat
-Intro Riff: Am - G - F - E7 - Am`,
-    isFavourite: false,
-    createdAtMs: Date.now() - 86400000,
-    updatedAtMs: Date.now() - 3600000 * 2,
-  },
-];
-
-const LATA_BASE_TIME = Date.now() - 1000 * 60 * 30;
-
-export const LATA_BOLLYWOOD_SONGS: Song[] = [
-  {
-    id: 'catalog-lata-lag-jaa-gale',
-    ownerId: 'local',
-    title: 'लग जा गले (Lag Jaa Gale)',
-    singer: 'Lata Mangeshkar',
-    category: 'Bollywood songs',
-    ragaGenre: 'Minor',
-    speed: 'Slow',
-    hindiLyrics: '',
-    englishLyrics: '',
-    musicalNotes: 'Film: Woh Kaun Thi (1964) | Scale: C# Minor / Pahadi Ang | Taal: Dadra (6 beats)',
-    isFavourite: true,
-    createdAtMs: LATA_BASE_TIME + 10,
-    updatedAtMs: LATA_BASE_TIME + 10,
-  },
-  {
-    id: 'catalog-lata-ajeeb-dastan',
-    ownerId: 'local',
-    title: 'अजीब दास्ताँ है ये (Ajeeb Dastan Hai Yeh)',
-    singer: 'Lata Mangeshkar',
-    category: 'Bollywood songs',
-    ragaGenre: 'Major',
-    speed: 'Medium',
-    hindiLyrics: '',
-    englishLyrics: '',
-    musicalNotes: 'Film: Dil Apna Aur Preet Parai (1960) | Scale: C Major | Rhythm: Waltz (3/4)',
-    isFavourite: true,
-    createdAtMs: LATA_BASE_TIME + 9,
-    updatedAtMs: LATA_BASE_TIME + 9,
-  },
-  {
-    id: 'catalog-lata-ek-pyar-ka-nagma',
-    ownerId: 'local',
-    title: 'एक प्यार का नग़मा है (Ek Pyar Ka Nagma Hai)',
-    singer: 'Lata Mangeshkar',
-    category: 'Bollywood songs',
-    ragaGenre: 'Major',
-    speed: 'Slow',
-    hindiLyrics: '',
-    englishLyrics: '',
-    musicalNotes: 'Film: Shor (1972) | Scale: G Major | Taal: Keherwa (8 beats)',
-    isFavourite: true,
-    createdAtMs: LATA_BASE_TIME + 8,
-    updatedAtMs: LATA_BASE_TIME + 8,
-  },
-  {
-    id: 'catalog-lata-tere-bina-zindagi',
-    ownerId: 'local',
-    title: 'तेरे बिना ज़िंदगी से (Tere Bina Zindagi Se)',
-    singer: 'Lata Mangeshkar',
-    category: 'Bollywood songs',
-    ragaGenre: 'Minor',
-    speed: 'Medium',
-    hindiLyrics: '',
-    englishLyrics: '',
-    musicalNotes: 'Film: Aandhi (1975) | Scale: F# Minor | Taal: Dadra (6 beats)',
-    isFavourite: false,
-    createdAtMs: LATA_BASE_TIME + 7,
-    updatedAtMs: LATA_BASE_TIME + 7,
-  },
-  {
-    id: 'catalog-lata-tujhe-dekha-to',
-    ownerId: 'local',
-    title: 'तुझे देखा तो ये जाना सनम (Tujhe Dekha To Ye Jaana Sanam)',
-    singer: 'Lata Mangeshkar',
-    category: 'Bollywood songs',
-    ragaGenre: 'Major',
-    speed: 'Medium',
-    hindiLyrics: '',
-    englishLyrics: '',
-    musicalNotes: 'Film: DDLJ (1995) | Scale: E Major | Taal: Keherwa',
-    isFavourite: true,
-    createdAtMs: LATA_BASE_TIME + 6,
-    updatedAtMs: LATA_BASE_TIME + 6,
-  },
-  {
-    id: 'catalog-lata-mera-saaya',
-    ownerId: 'local',
-    title: 'मेरा साया साथ होगा (Mera Saaya Saath Hoga)',
-    singer: 'Lata Mangeshkar',
-    category: 'Bollywood songs',
-    ragaGenre: 'Minor',
-    speed: 'Slow',
-    hindiLyrics: '',
-    englishLyrics: '',
-    musicalNotes: 'Film: Mera Saaya (1966) | Scale: D Minor | Taal: Keherwa',
-    isFavourite: false,
-    createdAtMs: LATA_BASE_TIME + 5,
-    updatedAtMs: LATA_BASE_TIME + 5,
-  },
-  {
-    id: 'catalog-lata-yeh-galiyan-yeh-chaubara',
-    ownerId: 'local',
-    title: 'ये गलियाँ ये चौबारा (Yeh Galiyan Yeh Chaubara)',
-    singer: 'Lata Mangeshkar',
-    category: 'Bollywood songs',
-    ragaGenre: 'Major',
-    speed: 'Medium',
-    hindiLyrics: '',
-    englishLyrics: '',
-    musicalNotes: 'Film: Prem Rog (1982) | Scale: F Major | Taal: Keherwa',
-    isFavourite: false,
-    createdAtMs: LATA_BASE_TIME + 4,
-    updatedAtMs: LATA_BASE_TIME + 4,
-  },
-  {
-    id: 'catalog-lata-bahon-mein-chale-aao',
-    ownerId: 'local',
-    title: 'बाहों में चले आओ (Bahon Mein Chale Aao)',
-    singer: 'Lata Mangeshkar',
-    category: 'Bollywood songs',
-    ragaGenre: 'Minor',
-    speed: 'Slow',
-    hindiLyrics: '',
-    englishLyrics: '',
-    musicalNotes: 'Film: Anamika (1973) | Scale: G Minor | Taal: Keherwa',
-    isFavourite: false,
-    createdAtMs: LATA_BASE_TIME + 3,
-    updatedAtMs: LATA_BASE_TIME + 3,
-  },
-  {
-    id: 'catalog-lata-jadugar-saiyan',
-    ownerId: 'local',
-    title: 'जादूगर सैयाँ छोड़ो मोरी बैयाँ (Jadugar Saiyan Chhodo Mori Baiyan)',
-    singer: 'Lata Mangeshkar',
-    category: 'Bollywood songs',
-    ragaGenre: 'Sarang',
-    speed: 'Fast',
-    hindiLyrics: '',
-    englishLyrics: '',
-    musicalNotes: 'Film: Nagin (1954) | Raag: Brindavani Sarang | Taal: Keherwa',
-    isFavourite: false,
-    createdAtMs: LATA_BASE_TIME + 2,
-    updatedAtMs: LATA_BASE_TIME + 2,
-  },
-  {
-    id: 'catalog-lata-sawan-ka-mahina',
-    ownerId: 'local',
-    title: 'सावन का महीना पवन करे सोर (Sawan Ka Mahina Pawan Kare Sor)',
-    singer: 'Lata Mangeshkar',
-    category: 'Bollywood songs',
-    ragaGenre: 'Sarang',
-    speed: 'Medium',
-    hindiLyrics: '',
-    englishLyrics: '',
-    musicalNotes: 'Film: Milan (1967) | Raag: Sarang Ang | Taal: Keherwa',
-    isFavourite: false,
-    createdAtMs: LATA_BASE_TIME + 1,
-    updatedAtMs: LATA_BASE_TIME + 1,
-  },
-];
 
 const LEGACY_CATEGORY_MAP: Record<string, SongCategory> = {
   Bollywood: 'Bollywood songs',
@@ -397,25 +152,29 @@ export function validateSongDraft(draft: SongDraft): string | null {
 }
 
 export function loadLocalSongs(): Song[] {
-  const initialDefaultSongs = [...CATALOG_SONGS, ...LATA_BOLLYWOOD_SONGS, ...STARTER_SONGS];
   try {
+    // Clean up legacy auto-seed flags
+    window.localStorage.removeItem(LEGACY_LATA_SEED_FLAG);
+    window.localStorage.removeItem(LEGACY_ALL_CATEGORIES_SEED_FLAG);
+
     const raw = window.localStorage.getItem(LOCAL_STORAGE_KEY);
     if (!raw) {
-      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(initialDefaultSongs));
-      window.localStorage.setItem(LATA_SEED_FLAG, '1');
-      window.localStorage.setItem(ALL_CATEGORIES_SEED_FLAG, '1');
-      return initialDefaultSongs;
+      return [];
     }
     const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return initialDefaultSongs;
-    let songs: Song[] = parsed
-      .filter(
-        (item): item is Record<string, unknown> =>
-          Boolean(item) &&
-          typeof item === 'object' &&
-          typeof (item as Record<string, unknown>).id === 'string' &&
-          typeof (item as Record<string, unknown>).title === 'string'
-      )
+    if (!Array.isArray(parsed)) return [];
+
+    const validItems = parsed.filter(
+      (item): item is Record<string, unknown> =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as Record<string, unknown>).id === 'string' &&
+        typeof (item as Record<string, unknown>).title === 'string'
+    );
+
+    // Permanently purge any preloaded catalog/starter songs; keep ONLY admin-added songs
+    const cleanedSongs: Song[] = validItems
+      .filter((item) => !isBundledPreloadedSongId(String(item.id)))
       .map((item) => ({
         id: String(item.id),
         ownerId: typeof item.ownerId === 'string' ? item.ownerId : 'local',
@@ -432,31 +191,13 @@ export function loadLocalSongs(): Song[] {
         updatedAtMs: typeof item.updatedAtMs === 'number' ? item.updatedAtMs : Date.now(),
       }));
 
-    let modified = false;
-
-    if (!window.localStorage.getItem(LATA_SEED_FLAG)) {
-      const existingIds = new Set(songs.map((s) => s.id));
-      const missingLata = LATA_BOLLYWOOD_SONGS.filter((s) => !existingIds.has(s.id));
-      songs = [...missingLata, ...songs];
-      window.localStorage.setItem(LATA_SEED_FLAG, '1');
-      modified = true;
+    if (cleanedSongs.length !== validItems.length) {
+      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(cleanedSongs));
     }
 
-    if (!window.localStorage.getItem(ALL_CATEGORIES_SEED_FLAG)) {
-      const existingIds = new Set(songs.map((s) => s.id));
-      const missingCatalog = CATALOG_SONGS.filter((s) => !existingIds.has(s.id));
-      songs = [...songs, ...missingCatalog];
-      window.localStorage.setItem(ALL_CATEGORIES_SEED_FLAG, '1');
-      modified = true;
-    }
-
-    if (modified) {
-      window.localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(songs));
-    }
-
-    return songs;
+    return cleanedSongs;
   } catch {
-    return initialDefaultSongs;
+    return [];
   }
 }
 
@@ -822,14 +563,6 @@ export async function bulkUpdateCloudSongs(
   }
 }
 
-export function getDefaultCatalogSongs(): Song[] {
-  const now = Date.now();
-  return [...CATALOG_SONGS, ...LATA_BOLLYWOOD_SONGS, ...STARTER_SONGS].map((song, idx) => ({
-    ...song,
-    createdAtMs: song.createdAtMs || now - idx * 1000,
-    updatedAtMs: now - idx * 1000,
-  }));
-}
 
 export async function importSongsToCloud(uid: string, songs: Song[]): Promise<number> {
   const batchSongs = songs.slice(0, 25);

@@ -10,7 +10,6 @@ import {
   Heart,
   Plus,
   RefreshCw,
-  RotateCcw,
   Search,
   ShieldCheck,
   Square,
@@ -75,7 +74,6 @@ interface AdminPanelModalProps {
   onDeleteAllSongs: () => Promise<void>;
   onBulkUpdateSongs: (songIds: string[], patch: BulkSongPatch) => Promise<void>;
   onImportBackupSongs: (rawJson: string) => Promise<void>;
-  onRestoreDefaultSongs: () => Promise<void>;
   onNotify: (message: string, tone?: 'success' | 'error') => void;
 }
 
@@ -93,7 +91,6 @@ export function AdminPanelModal({
   onDeleteAllSongs,
   onBulkUpdateSongs,
   onImportBackupSongs,
-  onRestoreDefaultSongs,
   onNotify,
 }: AdminPanelModalProps) {
   const isHi = lang === 'hi';
@@ -386,14 +383,6 @@ export function AdminPanelModal({
     }
   };
 
-  const handleRestoreDefaults = async () => {
-    setBulkBusy(true);
-    try {
-      await onRestoreDefaultSongs();
-    } finally {
-      setBulkBusy(false);
-    }
-  };
 
   return (
     <div
@@ -664,16 +653,6 @@ export function AdminPanelModal({
                   {isHi ? 'JSON इम्पोर्ट' : 'Import JSON'}
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => void handleRestoreDefaults()}
-                  disabled={bulkBusy}
-                  className="min-h-[42px] px-3 py-2 rounded-xl border border-[#3E2A66] bg-[#1C1034] hover:border-[#FBBF4A] disabled:opacity-50 text-xs font-semibold text-[#D6CBEB] hover:text-white inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-[#FBBF4A]" />
-                  {isHi ? 'डिफ़ॉल्ट गाने लाएँ' : 'Restore Defaults'}
-                </button>
-
                 {songs.length > 0 && (
                   <button
                     type="button"
@@ -938,8 +917,8 @@ export function AdminPanelModal({
                   <p className="p-6 text-sm text-[#9B8DB8] text-center">
                     {songs.length === 0
                       ? isHi
-                        ? 'लाइब्रेरी खाली है। नया गीत जोड़ें या "डिफ़ॉल्ट गाने लाएँ" दबाएँ।'
-                        : 'Library is empty. Add a new song or tap "Restore Defaults".'
+                        ? 'लाइब्रेरी खाली है। ऊपर से नया गीत जोड़ें।'
+                        : 'Library is empty. Add a new song above.'
                       : isHi
                         ? 'कोई गाना नहीं मिला।'
                         : 'No matching songs.'}
