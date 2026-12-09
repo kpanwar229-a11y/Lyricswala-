@@ -274,8 +274,13 @@ export function SpecialRhythmSection({
                 )}
               </div>
             ) : (
-              /* Clean Numbered Song List ONLY (Without Lyrics) */
-              <ol className="divide-y divide-[#291B45] rounded-xl bg-[#110922] border border-[#2D1F4D] overflow-hidden">
+              /* Clean Numbered Song List ONLY (Without Lyrics, View-Only) */
+              <ol
+                onCopy={(e) => e.preventDefault()}
+                onCut={(e) => e.preventDefault()}
+                onContextMenu={(e) => e.preventDefault()}
+                className="select-none divide-y divide-[#291B45] rounded-xl bg-[#110922] border border-[#2D1F4D] overflow-hidden"
+              >
                 {activeSongs.map((songName, idx) => (
                   <li
                     key={`${selectedRhythm.id}-${idx}`}

@@ -38,7 +38,13 @@ export function SongDetailModal({
     const prevOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && ['c', 'x', 'a', 's', 'p'].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
@@ -67,7 +73,10 @@ export function SongDetailModal({
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-3xl max-h-[92vh] bg-[#120A23] rounded-t-3xl sm:rounded-3xl border border-[#3B2861] shadow-2xl flex flex-col overflow-hidden"
+        onCopy={(e) => e.preventDefault()}
+        onCut={(e) => e.preventDefault()}
+        onContextMenu={(e) => e.preventDefault()}
+        className="select-none w-full sm:max-w-3xl max-h-[92vh] bg-[#120A23] rounded-t-3xl sm:rounded-3xl border border-[#3B2861] shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

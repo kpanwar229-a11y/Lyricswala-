@@ -1,4 +1,4 @@
-import { Copy, Edit3, Trash2 } from 'lucide-react';
+import { Edit3, Trash2 } from 'lucide-react';
 import { Translations } from '../lib/i18n';
 import { Song } from '../types/song';
 
@@ -11,7 +11,6 @@ interface SongCardProps {
   onOpen: (song: Song) => void;
   onEdit: (song: Song) => void;
   onDelete: (song: Song) => void;
-  onCopy: (song: Song) => void;
 }
 
 export function SongCard({
@@ -23,12 +22,16 @@ export function SongCard({
   onOpen,
   onEdit,
   onDelete,
-  onCopy,
 }: SongCardProps) {
   const previewText = song.hindiLyrics.trim() || t.noHindiYet;
 
   return (
-    <article className="bg-[#160D2B]/90 border border-[#322154] hover:border-[#FBBF4A]/60 rounded-2xl p-4 sm:p-5 transition-colors flex flex-col justify-between gap-3.5">
+    <article
+      onCopy={(e) => e.preventDefault()}
+      onCut={(e) => e.preventDefault()}
+      onContextMenu={(e) => e.preventDefault()}
+      className="select-none bg-[#160D2B]/90 border border-[#322154] hover:border-[#FBBF4A]/60 rounded-2xl p-4 sm:p-5 transition-colors flex flex-col justify-between gap-3.5"
+    >
       <div
         role="button"
         tabIndex={0}
@@ -72,41 +75,33 @@ export function SongCard({
           {t.readLyrics}
         </button>
 
-        <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            onClick={() => onCopy(song)}
-            aria-label={t.copyAll}
-            title={t.copyAll}
-            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-[#A89AC4] hover:text-white hover:bg-white/5 transition-colors"
-          >
-            <Copy className="w-4 h-4" />
-          </button>
+        {(canEdit || canDelete) && (
+          <div className="flex items-center gap-0.5">
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => onEdit(song)}
+                aria-label={t.edit}
+                title={t.edit}
+                className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-[#A89AC4] hover:text-white hover:bg-white/5 transition-colors"
+              >
+                <Edit3 className="w-4 h-4" />
+              </button>
+            )}
 
-          {canEdit && (
-            <button
-              type="button"
-              onClick={() => onEdit(song)}
-              aria-label={t.edit}
-              title={t.edit}
-              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-[#A89AC4] hover:text-white hover:bg-white/5 transition-colors"
-            >
-              <Edit3 className="w-4 h-4" />
-            </button>
-          )}
-
-          {canDelete && (
-            <button
-              type="button"
-              onClick={() => onDelete(song)}
-              aria-label={t.delete}
-              title={t.delete}
-              className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-[#A89AC4] hover:text-red-400 hover:bg-red-500/10 transition-colors"
-            >
-              <Trash2 className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+            {canDelete && (
+              <button
+                type="button"
+                onClick={() => onDelete(song)}
+                aria-label={t.delete}
+                title={t.delete}
+                className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-[#A89AC4] hover:text-red-400 hover:bg-red-500/10 transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+        )}
       </div>
     </article>
   );

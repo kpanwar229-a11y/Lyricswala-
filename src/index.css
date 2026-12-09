@@ -43,3 +43,10 @@
     scroll-behavior: auto !important;
   }
 }
+
+@media print {
+  body {
+    display: none !important;
+  }
+}
+

@@ -27,10 +27,8 @@ import {
   syncUnsyncedLocalSongsToCloud,
   updateCloudSong,
 } from './lib/songStorage';
-import { copyTextToClipboard, formatSongAsText } from './lib/exportSong';
 import { AppLanguage, loadSavedLanguage, saveLanguage, TRANSLATIONS } from './lib/i18n';
 import {
-  LyricTab,
   RAGA_GENRES,
   RagaGenre,
   Song,
@@ -1139,24 +1137,6 @@ function MySongsLyricsApp() {
   };
 
 
-  const handleCopySong = async (song: Song, section: LyricTab = 'all') => {
-    const text = formatSongAsText(song, section);
-    const ok = await copyTextToClipboard(text);
-    if (ok) {
-      const msg =
-        section === 'all'
-          ? t.toastCopiedAll
-          : section === 'hindi'
-            ? t.toastCopiedHindi
-            : section === 'english'
-              ? t.toastCopiedEnglish
-              : t.toastCopiedNotes;
-      showToast(msg);
-    } else {
-      showToast(t.toastCopyError, 'error');
-    }
-  };
-
   const defaultEditorCategory: SongCategory =
     selectedCategory && selectedCategory !== 'ALL' ? selectedCategory : 'Wedding Songs';
 
@@ -1615,7 +1595,6 @@ function MySongsLyricsApp() {
                       onOpen={(s) => setReaderSongId(s.id)}
                       onEdit={handleOpenEditModal}
                       onDelete={handleRequestDelete}
-                      onCopy={(s) => handleCopySong(s, 'hindi')}
                     />
                   ))}
                 </div>
