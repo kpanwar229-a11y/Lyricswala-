@@ -82,15 +82,17 @@ export function SongCard({
           <button
             type="button"
             onClick={() => onToggleFavourite(song)}
-            aria-label={song.isFavourite ? t.favourited : t.favourite}
+            aria-label={song.isFavourite ? t.favourited : t.markFavourite}
+            title={song.isFavourite ? t.favourited : t.markFavourite}
             aria-pressed={song.isFavourite}
-            className={`min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl transition-colors ${
+            className={`inline-flex items-center gap-1.5 min-h-[42px] px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
               song.isFavourite
-                ? 'text-[#FF3B7F] bg-[#FF3B7F]/15'
-                : 'text-[#A89AC4] hover:text-[#FF3B7F] hover:bg-white/5'
+                ? 'text-[#FF3B7F] bg-[#FF3B7F]/15 border border-[#FF3B7F]/35'
+                : 'text-[#C8BBE2] hover:text-[#FF3B7F] hover:bg-white/5 border border-transparent'
             }`}
           >
-            <Heart className={`w-4 h-4 ${song.isFavourite ? 'fill-[#FF3B7F]' : ''}`} />
+            <Heart className={`w-4 h-4 shrink-0 ${song.isFavourite ? 'fill-[#FF3B7F]' : ''}`} />
+            <span>{song.isFavourite ? t.favourited : t.favourite}</span>
           </button>
 
           <button

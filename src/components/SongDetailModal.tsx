@@ -181,15 +181,16 @@ export function SongDetailModal({
               <button
                 type="button"
                 onClick={() => onToggleFavourite(song)}
-                aria-label={song.isFavourite ? t.favourited : t.favourite}
+                aria-label={song.isFavourite ? t.markedFavourite : t.markFavourite}
                 aria-pressed={song.isFavourite}
-                className={`min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl transition-colors ${
+                className={`inline-flex items-center gap-1.5 min-h-[42px] px-3 rounded-xl text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   song.isFavourite
-                    ? 'bg-[#FF3B7F]/20 text-[#FF3B7F]'
-                    : 'border border-[#3D2B63] bg-[#140B26] text-[#B8AACF] hover:text-[#FF3B7F]'
+                    ? 'bg-[#FF3B7F]/20 text-[#FF3B7F] border border-[#FF3B7F]/45'
+                    : 'border border-[#3D2B63] bg-[#140B26] text-[#E9E1F7] hover:text-[#FF3B7F] hover:border-[#FF3B7F]/60'
                 }`}
               >
-                <Heart className={`w-4 h-4 ${song.isFavourite ? 'fill-[#FF3B7F]' : ''}`} />
+                <Heart className={`w-4 h-4 shrink-0 ${song.isFavourite ? 'fill-[#FF3B7F]' : ''}`} />
+                <span>{song.isFavourite ? t.favourited : t.markFavourite}</span>
               </button>
 
               {canEdit && (

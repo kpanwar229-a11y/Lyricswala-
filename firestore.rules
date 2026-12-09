@@ -169,5 +169,34 @@ service cloud.firestore {
         isValidId(songId) &&
         isAdmin();
     }
+
+    function isValidUserFavourite(data, songId) {
+      return data.keys().hasAll(['songId', 'ownerId', 'addedAt']) &&
+        data.keys().hasOnly(['songId', 'ownerId', 'addedAt']) &&
+        data.songId is string &&
+        data.songId == songId &&
+        data.ownerId is string &&
+        data.ownerId == request.auth.uid &&
+        data.addedAt is timestamp;
+    }
+
+    // PRIVATE PER-USER FAVOURITE SONGS: Only the signed-in user can read or manage their own favourites
+    match /users/{userId}/favourites/{songId} {
+      allow get, list: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId;
+
+      allow create, update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(songId) &&
+        request.auth.uid == userId &&
+        isValidUserFavourite(incoming(), songId) &&
+        incoming().addedAt == request.time;
+
+      allow delete: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(songId) &&
+        request.auth.uid == userId;
+    }
   }
 }

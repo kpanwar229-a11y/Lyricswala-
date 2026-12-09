@@ -128,6 +128,37 @@
       "required": [
         "role"
       ]
+    },
+    "UserFavourite": {
+      "title": "UserFavourite",
+      "description": "A private per-user bookmark linking a signed-in user to a favourited song.",
+      "type": "object",
+      "properties": {
+        "songId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "ID of the favourited song."
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user who favourited this song."
+        },
+        "addedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the song was added to favourites."
+        }
+      },
+      "required": [
+        "songId",
+        "ownerId",
+        "addedAt"
+      ]
     }
   },
   "firestore": {
@@ -142,6 +173,12 @@
         "$ref": "#/entities/Admin"
       },
       "description": "Read-only admin roster managed outside the client."
+    },
+    "/users/{userId}/favourites/{songId}": {
+      "schema": {
+        "$ref": "#/entities/UserFavourite"
+      },
+      "description": "Private per-user favourite songs readable and writable only by the owning signed-in user."
     }
   }
 }

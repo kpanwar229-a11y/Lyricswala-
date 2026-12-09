@@ -8,6 +8,7 @@ import {
   onSnapshot,
   query,
   serverTimestamp,
+  setDoc,
   Timestamp,
   updateDoc,
   where,
@@ -38,9 +39,12 @@ import {
 const LOCAL_STORAGE_KEY = 'my_songs_lyrics_local_v1';
 const LOCAL_SPEED_FALLBACK_KEY = 'my_songs_lyrics_speed_map_v1';
 const LOCAL_RHYTHM_LISTS_KEY = 'my_songs_lyrics_rhythm_lists_v1';
+const USER_FAVS_KEY_PREFIX = 'my_songs_lyrics_user_favs_v2::';
 const LEGACY_LATA_SEED_FLAG = 'my_songs_lyrics_seed_lata_v1';
 const LEGACY_ALL_CATEGORIES_SEED_FLAG = 'my_songs_lyrics_seed_all_categories_v2';
 const SONGS_COLLECTION = 'songs';
+const USERS_COLLECTION = 'users';
+const USER_FAVS_SUBCOLLECTION = 'favourites';
 const RHYTHM_LIST_SINGER_MARKER = '__RHYTHM_LIST__';
 const RHYTHM_LIST_TITLE_PREFIX = '__RHYTHM_LIST__::';
 const AD_CONFIG_SINGER_MARKER = '__AD_CONFIG__';
@@ -748,6 +752,113 @@ export async function toggleCloudFavourite(songId: string, isFavourite: boolean)
       throw new FirestorePermissionError(OperationType.UPDATE, path);
     }
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export function loadUserFavouriteIds(uid: string): string[] {
+  if (!uid) return [];
+  try {
+    const raw = window.localStorage.getItem(`${USER_FAVS_KEY_PREFIX}${uid}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return Array.from(
+      new Set(
+        parsed.filter((item): item is string => typeof item === 'string' && item.trim().length > 0)
+      )
+    );
+  } catch {
+    return [];
+  }
+}
+
+export function saveUserFavouriteIds(uid: string, songIds: string[]): void {
+  if (!uid) return;
+  try {
+    const unique = Array.from(new Set(songIds.filter(Boolean)));
+    window.localStorage.setItem(`${USER_FAVS_KEY_PREFIX}${uid}`, JSON.stringify(unique));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function subscribeUserFavourites(
+  uid: string,
+  onData: (songIds: string[]) => void,
+  onFallbackLocal?: () => void
+): () => void {
+  if (!uid) return () => {};
+  const favsQuery = query(
+    collection(db, USERS_COLLECTION, uid, USER_FAVS_SUBCOLLECTION),
+    limit(500)
+  );
+  return onSnapshot(
+    favsQuery,
+    (snapshot) => {
+      const ids: string[] = [];
+      for (const docSnap of snapshot.docs) {
+        const data = docSnap.data();
+        const sid = typeof data.songId === 'string' && data.songId ? data.songId : docSnap.id;
+        if (sid) ids.push(sid);
+      }
+      onData(ids);
+    },
+    (error) => {
+      if (isPermissionDeniedError(error)) {
+        onFallbackLocal?.();
+        return;
+      }
+      onFallbackLocal?.();
+    }
+  );
+}
+
+export async function setCloudUserFavourite(
+  uid: string,
+  songId: string,
+  isFavourite: boolean
+): Promise<boolean> {
+  if (!uid || !songId) return false;
+  const favRef = doc(db, USERS_COLLECTION, uid, USER_FAVS_SUBCOLLECTION, songId);
+  try {
+    if (isFavourite) {
+      await setDoc(favRef, {
+        songId,
+        ownerId: uid,
+        addedAt: serverTimestamp(),
+      });
+    } else {
+      await deleteDoc(favRef);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function syncLocalFavouritesToCloud(
+  uid: string,
+  localIds: string[],
+  cloudIds: string[]
+): Promise<void> {
+  if (!uid || localIds.length === 0) return;
+  const cloudSet = new Set(cloudIds);
+  const missing = localIds.filter((id) => !cloudSet.has(id));
+  if (missing.length === 0) return;
+
+  try {
+    const batch = writeBatch(db);
+    for (const songId of missing.slice(0, 200)) {
+      const favRef = doc(db, USERS_COLLECTION, uid, USER_FAVS_SUBCOLLECTION, songId);
+      batch.set(favRef, {
+        songId,
+        ownerId: uid,
+        addedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch {
+    // Gracefully skip if cloud user favourites rules are not yet enabled
   }
 }
 
