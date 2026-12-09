@@ -72,20 +72,13 @@ const PAGE_CONTENT: Record<AppLanguage, Record<InfoPageId, PageCopy>> = {
           ],
         },
         {
-          heading: '2. Google AdSense & Third-Party Cookies',
-          paragraphs: [
-            'We may display advertisements served by Google AdSense. Google and its partners may use cookies (such as the DoubleClick cookie) to serve ads based on your prior visits to this website or other websites.',
-            'You can opt out of personalized advertising at any time by visiting Google Ads Settings (https://adssettings.google.com).',
-          ],
-        },
-        {
-          heading: '3. External Links',
+          heading: '2. External Links',
           paragraphs: [
             'Our website includes convenient links to Google Search so users can search for song lyrics externally. We are not responsible for the privacy practices or content of external websites.',
           ],
         },
         {
-          heading: '4. Data Security & Contact',
+          heading: '3. Data Security & Contact',
           paragraphs: [
             'We do not sell or rent your personal information to third parties. If you have any privacy questions or wish to request deletion of your synced data, please email us at kpanwar229@gmail.com.',
           ],
@@ -120,27 +113,27 @@ const PAGE_CONTENT: Record<AppLanguage, Record<InfoPageId, PageCopy>> = {
   },
   hi: {
     about: {
-      title: 'हमारे बारे में (About Us)',
+      title: 'हमारे बारे में',
       updated: 'अंतिम अपडेट: दिसंबर 2026',
       sections: [
         {
-          heading: 'My Songs Lyrics में आपका स्वागत है',
+          heading: 'माई सॉन्ग्स लिरिक्स में आपका स्वागत है',
           paragraphs: [
-            'My Songs Lyrics एक सरल और मोबाइल-फ्रेंडली हिंदी लिरिक्स और सेटलिस्ट वेबसाइट है, जिसे लाइव सिंगर्स, बैंड पार्टी, ऑर्केस्ट्रा टीम, भजन मंडली और संगीत प्रेमियों के लिए बनाया गया है।',
-            'यहाँ आप Wedding Songs, Birthday songs, Band Party Song, Orchestra Collection, Mayra Songs, Rajasthani Mand, Garba & Dandiya, Jain songs, Hindi bhajan, Bollywood songs, Qawwali और My show playlist जैसी सभी कैटेगरी में Major, Minor और Sarang राग/स्केल के साथ अपने गाने व्यवस्थित कर सकते हैं।',
+            'माई सॉन्ग्स लिरिक्स एक सरल और मोबाइल-फ्रेंडली हिंदी लिरिक्स और सेटलिस्ट वेबसाइट है, जिसे लाइव सिंगर्स, बैंड पार्टी, ऑर्केस्ट्रा टीम, भजन मंडली और संगीत प्रेमियों के लिए बनाया गया है।',
+            'यहाँ वेडिंग सॉन्ग्स, बर्थडे सॉन्ग्स, बैंड पार्टी सॉन्ग, ऑर्केस्ट्रा कलेक्शन, मायरा सॉन्ग्स, राजस्थानी मांड, गरबा और डांडिया, जैन गीत, हिंदी भजन, बॉलीवुड सॉन्ग्स, क़व्वाली और शो प्लेलिस्ट जैसी सभी कैटेगरी में मेजर, माइनर और सारंग राग तथा तेज़, धीमी और मध्यम स्पीड के साथ गाने व्यवस्थित मिलते हैं।',
           ],
         },
         {
           heading: 'मुख्य सुविधाएँ',
           paragraphs: [
-            'कोई भी यूज़र नए गाने और हिंदी लिरिक्स जोड़ सकता है, स्टेज पर आसानी से पढ़ने के लिए अक्षरों का आकार बढ़ा-घटा सकता है, और एक टैप में लिरिक्स कॉपी या PDF/TXT में डाउनलोड कर सकता है।',
-            'किसी भी सुझाव या सहायता के लिए आप Contact Us पेज के ज़रिए हमसे संपर्क कर सकते हैं।',
+            'साइन इन करने के बाद यूज़र सभी हिंदी लिरिक्स पढ़ सकते हैं, स्टेज पर आसानी से पढ़ने के लिए अक्षरों का आकार बढ़ा-घटा सकते हैं, अपने पसंदीदा गाने सेव कर सकते हैं और एक टैप में लिरिक्स कॉपी या पीडीएफ/टेक्स्ट फ़ाइल में डाउनलोड कर सकते हैं।',
+            'किसी भी सुझाव या सहायता के लिए आप संपर्क करें पेज के ज़रिए हमसे जुड़ सकते हैं।',
           ],
         },
       ],
     },
     contact: {
-      title: 'संपर्क करें (Contact Us)',
+      title: 'संपर्क करें',
       updated: 'हम आमतौर पर 24–48 घंटे में जवाब देते हैं',
       sections: [
         {
@@ -153,58 +146,51 @@ const PAGE_CONTENT: Record<AppLanguage, Record<InfoPageId, PageCopy>> = {
       ],
     },
     privacy: {
-      title: 'गोपनीयता नीति (Privacy Policy)',
+      title: 'गोपनीयता नीति',
       updated: 'प्रभावी तिथि: दिसंबर 2026',
       sections: [
         {
           heading: '1. हम कौन सी जानकारी सुरक्षित रखते हैं',
           paragraphs: [
-            'My Songs Lyrics आपकी गोपनीयता का पूरा सम्मान करता है। आपके द्वारा जोड़े गए गाने और भाषा की पसंद आपके ब्राउज़र के लोकल स्टोरेज (localStorage) में सेव रहती है।',
-            'जब एडमिन या कोई यूज़र Google (Firebase Authentication) से लॉग-इन करता है, तो केवल बुनियादी अकाउंट जानकारी (नाम और ईमेल) का उपयोग एडमिन अनुमति और क्लाउड सिंक के लिए किया जाता है।',
+            'माई सॉन्ग्स लिरिक्स आपकी गोपनीयता का पूरा सम्मान करता है। आपकी भाषा की पसंद और पसंदीदा गानों की सूची आपके ब्राउज़र में सुरक्षित रहती है।',
+            'जब आप अपने गूगल अकाउंट से साइन इन करते हैं, तो केवल बुनियादी अकाउंट जानकारी (नाम और ईमेल) का उपयोग आपको सुरक्षित रूप से वेबसाइट का एक्सेस देने के लिए किया जाता है।',
           ],
         },
         {
-          heading: '2. Google AdSense और कुकीज़',
+          heading: '2. बाहरी लिंक',
           paragraphs: [
-            'इस वेबसाइट पर Google AdSense के माध्यम से विज्ञापन दिखाए जा सकते हैं। Google और उसके पार्टनर आपकी पिछली विज़िट के आधार पर उपयुक्त विज्ञापन दिखाने के लिए कुकीज़ का उपयोग कर सकते हैं।',
-            'आप कभी भी Google Ads Settings (https://adssettings.google.com) पर जाकर पर्सनलाइज़्ड विज्ञापनों को बंद कर सकते हैं।',
+            'वेबसाइट में गूगल पर लिरिक्स खोजने के लिए सुविधाजनक लिंक दिया गया है। बाहरी वेबसाइटों की सामग्री या उनकी गोपनीयता नीति के लिए हम उत्तरदायी नहीं हैं।',
           ],
         },
         {
-          heading: '3. बाहरी लिंक',
+          heading: '3. डेटा सुरक्षा और संपर्क',
           paragraphs: [
-            'वेबसाइट में Google पर लिरिक्स खोजने के लिए बाहरी लिंक दिए गए हैं। बाहरी वेबसाइटों की सामग्री या उनकी गोपनीयता नीति के लिए हम उत्तरदायी नहीं हैं।',
-          ],
-        },
-        {
-          heading: '4. डेटा सुरक्षा और संपर्क',
-          paragraphs: [
-            'हम आपकी किसी भी व्यक्तिगत जानकारी को किसी तीसरे पक्ष को नहीं बेचते या साझा नहीं करते। गोपनीयता से जुड़े किसी भी प्रश्न के लिए kpanwar229@gmail.com पर ईमेल करें।',
+            'हम आपकी किसी भी व्यक्तिगत जानकारी को किसी तीसरे पक्ष को नहीं बेचते या साझा नहीं करते। गोपनीयता से जुड़े किसी भी प्रश्न के लिए नीचे दिए गए ईमेल पर संपर्क करें।',
           ],
         },
       ],
     },
     disclaimer: {
-      title: 'अस्वीकरण (Disclaimer)',
+      title: 'अस्वीकरण',
       updated: 'अंतिम अपडेट: दिसंबर 2026',
       sections: [
         {
           heading: '1. सामान्य जानकारी',
           paragraphs: [
-            'My Songs Lyrics पर दी गई सभी गानों की जानकारी, राग/स्केल (Major, Minor, Sarang) और लिरिक्स केवल व्यक्तिगत अभ्यास, शैक्षणिक संदर्भ और लाइव स्टेज परफॉर्मेंस की तैयारी के उद्देश्य से हैं।',
+            'माई सॉन्ग्स लिरिक्स पर दी गई सभी गानों की जानकारी, राग (मेजर, माइनर, सारंग), स्पीड और हिंदी लिरिक्स केवल व्यक्तिगत अभ्यास, शैक्षणिक संदर्भ और लाइव स्टेज परफॉर्मेंस की तैयारी के उद्देश्य से हैं।',
           ],
         },
         {
-          heading: '2. कॉपीराइट और यूज़र कंटेंट',
+          heading: '2. कॉपीराइट सूचना',
           paragraphs: [
-            'हम सभी कॉपीराइट कानूनों का सम्मान करते हैं। पारंपरिक लोकगीत और भक्ति भजन सांस्कृतिक संरक्षण के लिए शामिल किए गए हैं। यूज़र्स द्वारा जोड़े गए किसी भी कंटेंट की ज़िम्मेदारी स्वयं उसी यूज़र की होती है।',
-            'सभी गानों के नाम, फ़िल्म और कलाकारों के अधिकार उनके संबंधित स्वामियों के पास सुरक्षित हैं। यदि किसी कॉपीराइट स्वामी को किसी सामग्री पर आपत्ति हो, तो कृपया kpanwar229@gmail.com पर सूचित करें—हम उसे तुरंत हटा देंगे।',
+            'हम सभी कॉपीराइट कानूनों का सम्मान करते हैं। पारंपरिक लोकगीत और भक्ति भजन सांस्कृतिक संरक्षण के लिए शामिल किए गए हैं।',
+            'सभी गानों के नाम, फ़िल्म और कलाकारों के अधिकार उनके संबंधित स्वामियों के पास सुरक्षित हैं। यदि किसी कॉपीराइट स्वामी को किसी सामग्री पर आपत्ति हो, तो कृपया संपर्क करें पेज के ज़रिए सूचित करें—हम उसे तुरंत हटा देंगे।',
           ],
         },
         {
-          heading: '3. बाहरी Google सर्च',
+          heading: '3. बाहरी गूगल सर्च',
           paragraphs: [
-            'वेबसाइट में दिया गया "Search by Google" विकल्प केवल नए टैब में Google Search खोलता है। उन बाहरी वेबसाइटों की सामग्री पर हमारा कोई नियंत्रण नहीं है।',
+            'वेबसाइट में दिया गया गूगल सर्च विकल्प केवल नए टैब में गूगल खोज परिणाम खोलता है। उन बाहरी वेबसाइटों की सामग्री पर हमारा कोई नियंत्रण नहीं है।',
           ],
         },
       ],
@@ -329,7 +315,7 @@ export function InfoPageModal({ page, lang, onClose, onSwitchPage }: InfoPageMod
             <div className="bg-[#190F30] border border-[#FBBF4A]/40 rounded-2xl p-4 sm:p-5 space-y-3">
               <div className="flex items-center gap-2 text-sm font-semibold text-[#FBBF4A]">
                 <Mail className="w-4 h-4" />
-                <span>{lang === 'hi' ? 'संपर्क ईमेल (Email)' : 'Official Contact Email'}</span>
+                <span>{lang === 'hi' ? 'संपर्क ईमेल' : 'Official Contact Email'}</span>
               </div>
               <p className="text-base font-bold text-white break-all">{CONTACT_EMAIL}</p>
               <div className="flex flex-wrap items-center gap-2.5 pt-1">

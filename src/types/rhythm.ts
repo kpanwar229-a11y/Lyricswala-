@@ -2,32 +2,32 @@ export const SPECIAL_RHYTHMS = [
   {
     id: 'dadra',
     labelEn: 'Dadra',
-    labelHi: 'दादरा (Dadra)',
+    labelHi: 'दादरा',
   },
   {
     id: 'rupak',
     labelEn: 'Rupak',
-    labelHi: 'रूपक (Rupak)',
+    labelHi: 'रूपक',
   },
   {
     id: 'deepchandi',
     labelEn: 'Deepchandi',
-    labelHi: 'दीपचंदी (Deepchandi)',
+    labelHi: 'दीपचंदी',
   },
   {
     id: 'vilmbit-kahrawa',
     labelEn: 'Vilmbit Kahrawa',
-    labelHi: 'विलंबित कहरवा (Vilmbit Kahrawa)',
+    labelHi: 'विलंबित कहरवा',
   },
   {
     id: 'teen-tal',
     labelEn: 'Teen Tal',
-    labelHi: 'तीन ताल (Teen Tal)',
+    labelHi: 'तीन ताल',
   },
   {
     id: 'japtal',
     labelEn: 'Japtal',
-    labelHi: 'झपताल (Japtal)',
+    labelHi: 'झपताल',
   },
 ] as const;
 

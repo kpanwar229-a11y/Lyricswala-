@@ -51,6 +51,7 @@ import { InfoPageId, InfoPageModal } from './components/InfoPageModal';
 import { PaidPdfStoreSection } from './components/PaidPdfStoreSection';
 import { SpecialRhythmSection } from './components/SpecialRhythmSection';
 import { AdminPanelModal } from './components/AdminPanelModal';
+import { AuthGateScreen } from './components/AuthGateScreen';
 import {
   createEmptyRhythmLists,
   RhythmSongLists,
@@ -235,7 +236,6 @@ function MySongsLyricsApp() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingSong, setEditingSong] = useState<Song | null>(null);
   const [adminPanelOpen, setAdminPanelOpen] = useState(false);
-  const [signInBannerDismissed, setSignInBannerDismissed] = useState(false);
   const [activeInfoPage, setActiveInfoPage] = useState<InfoPageId | null>(() =>
     getInfoPageFromHash()
   );
@@ -567,6 +567,7 @@ function MySongsLyricsApp() {
     setAuthBusy(true);
     try {
       await signOut(auth);
+      setReaderSongId(null);
       setAdminPanelOpen(false);
       setEditorOpen(false);
       setEditingSong(null);
@@ -1152,84 +1153,65 @@ function MySongsLyricsApp() {
 
   return (
     <div className="min-h-screen text-white flex flex-col bg-[radial-gradient(ellipse_85%_48%_at_50%_6%,#311459_0%,#160A29_46%,#0B0615_100%)]">
+      {!user ? (
+        <AuthGateScreen
+          lang={lang}
+          t={t}
+          authReady={authReady}
+          authBusy={authBusy}
+          onChangeLanguage={handleChangeLanguage}
+          onGoogleSignIn={() => void handleGoogleSignIn()}
+        />
+      ) : (
       <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-7 pb-14">
-        {/* Top Utility Bar: Google Sign-In / Profile + Owner-Only Admin Panel (left) & Language Switcher (right) */}
+        {/* Top Utility Bar: User Profile + Owner-Only Admin Panel (left) & Language Switcher (right) */}
         <div className="flex items-center justify-between gap-2 mb-3 sm:mb-4">
           <div className="flex items-center gap-2 min-w-0">
-            {!user ? (
-              <button
-                type="button"
-                onClick={handleGoogleSignIn}
-                disabled={authBusy}
-                className="inline-flex items-center gap-2 min-h-[40px] px-3.5 py-1.5 rounded-full bg-white hover:bg-[#F5F0FF] text-[#170C2B] text-xs font-bold disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 shrink-0" aria-hidden="true">
-                  <path
-                    fill="#4285F4"
-                    d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+            <div className="flex items-center gap-1.5 min-w-0">
+              {/* Signed-In User Profile */}
+              <div className="inline-flex items-center gap-2 min-h-[40px] pr-2.5 pl-1.5 py-1 rounded-full bg-[#1C1034]/85 border border-[#3E2A66] max-w-[165px] sm:max-w-[220px]">
+                {user.photoURL ? (
+                  <img
+                    src={user.photoURL}
+                    alt={user.displayName || 'User'}
+                    referrerPolicy="no-referrer"
+                    className="w-6 h-6 rounded-full object-cover shrink-0"
                   />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-                  />
-                </svg>
-                {authBusy ? t.googleSigningIn : t.googleSignInBtn}
-              </button>
-            ) : (
-              <div className="flex items-center gap-1.5 min-w-0">
-                {/* User Google Profile */}
-                <div className="inline-flex items-center gap-2 min-h-[40px] pr-2.5 pl-1.5 py-1 rounded-full bg-[#1C1034]/85 border border-[#3E2A66] max-w-[165px] sm:max-w-[220px]">
-                  {user.photoURL ? (
-                    <img
-                      src={user.photoURL}
-                      alt={user.displayName || 'User'}
-                      referrerPolicy="no-referrer"
-                      className="w-6 h-6 rounded-full object-cover shrink-0"
-                    />
-                  ) : (
-                    <span className="w-6 h-6 rounded-full bg-[#FBBF4A] text-[#170C2B] text-xs font-bold flex items-center justify-center shrink-0">
-                      {(user.displayName || user.email || 'U').charAt(0).toUpperCase()}
-                    </span>
-                  )}
-                  <span className="text-xs font-semibold text-white truncate">
-                    {(user.displayName || '').trim().split(/\s+/)[0] ||
-                      (user.email || '').split('@')[0]}
+                ) : (
+                  <span className="w-6 h-6 rounded-full bg-[#FBBF4A] text-[#170C2B] text-xs font-bold flex items-center justify-center shrink-0">
+                    {(user.displayName || user.email || 'U').charAt(0).toUpperCase()}
                   </span>
-                </div>
-
-                {/* Exclusive Owner-Only Admin Panel Button (Visible ONLY to kpanwar229@gmail.com) */}
-                {isAdmin && (
-                  <button
-                    type="button"
-                    onClick={() => setAdminPanelOpen(true)}
-                    className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-full bg-[#FBBF4A] hover:bg-[#F3B034] text-xs font-bold text-[#170C2B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                  >
-                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                    {t.adminPanelBtn}
-                  </button>
                 )}
+                <span className="text-xs font-semibold text-white truncate">
+                  {(user.displayName || '').trim().split(/\s+/)[0] ||
+                    (user.email || '').split('@')[0]}
+                </span>
+              </div>
 
+              {/* Exclusive Owner-Only Admin Panel Button (Visible ONLY to kpanwar229@gmail.com) */}
+              {isAdmin && (
                 <button
                   type="button"
-                  onClick={handleSignOut}
-                  disabled={authBusy}
-                  aria-label={t.signOut}
-                  title={t.signOut}
-                  className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-full bg-[#1C1034]/80 border border-[#3E2A66] text-xs font-semibold text-[#B8AACF] hover:text-white hover:border-[#FF3B7F] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                  onClick={() => setAdminPanelOpen(true)}
+                  className="inline-flex items-center gap-1.5 min-h-[40px] px-3 py-1.5 rounded-full bg-[#FBBF4A] hover:bg-[#F3B034] text-xs font-bold text-[#170C2B] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">{t.signOut}</span>
+                  <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                  {t.adminPanelBtn}
                 </button>
-              </div>
-            )}
+              )}
+
+              <button
+                type="button"
+                onClick={handleSignOut}
+                disabled={authBusy}
+                aria-label={t.signOut}
+                title={t.signOut}
+                className="inline-flex items-center gap-1.5 min-h-[40px] px-2.5 sm:px-3 py-1.5 rounded-full bg-[#1C1034]/80 border border-[#3E2A66] text-xs font-semibold text-[#B8AACF] hover:text-white hover:border-[#FF3B7F] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{t.signOut}</span>
+              </button>
+            </div>
           </div>
 
           <div className="inline-flex items-center gap-1.5 shrink-0" role="group" aria-label="Language">
@@ -1274,55 +1256,6 @@ function MySongsLyricsApp() {
           <p className="mt-1.5 text-base sm:text-lg font-medium text-[#FBBF4A]">{t.subtitle}</p>
         </header>
 
-        {/* Non-Intrusive Google Sign-In Welcome Strip for New Visitors */}
-        {authReady && !user && !signInBannerDismissed && (
-          <section
-            aria-label={t.googleWelcomeTitle}
-            className="mb-6 px-4 py-3.5 rounded-2xl bg-[#160D2B]/90 border border-[#3B2B61] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-          >
-            <div className="min-w-0 pr-2">
-              <p className="text-sm font-bold text-white">{t.googleWelcomeTitle}</p>
-              <p className="text-xs text-[#B8AACF] mt-0.5 leading-relaxed">{t.googleWelcomeDesc}</p>
-            </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                onClick={handleGoogleSignIn}
-                disabled={authBusy}
-                className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-white hover:bg-[#F5F0FF] text-[#170C2B] text-xs sm:text-sm font-bold disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" aria-hidden="true">
-                  <path
-                    fill="#4285F4"
-                    d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
-                  />
-                  <path
-                    fill="#34A853"
-                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
-                  />
-                  <path
-                    fill="#FBBC05"
-                    d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
-                  />
-                  <path
-                    fill="#EA4335"
-                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
-                  />
-                </svg>
-                {authBusy ? t.googleSigningIn : t.googleContinueBtn}
-              </button>
-              <button
-                type="button"
-                onClick={() => setSignInBannerDismissed(true)}
-                aria-label={t.close}
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#9B8DB8] hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </section>
-        )}
-
         {/* Primary Action Row */}
         <section aria-label="Primary actions" className="mb-7 flex flex-wrap items-center gap-3">
           {isAdmin && (
@@ -1339,7 +1272,7 @@ function MySongsLyricsApp() {
             className="inline-flex items-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border border-[#FBBF4A]/55 bg-[#1C1034]/80 hover:border-[#FBBF4A] hover:bg-[#241543] text-[#FBBF4A] text-sm sm:text-base font-bold transition-colors whitespace-nowrap shrink-0"
           >
             <FileText className="w-4 h-4 shrink-0" />
-            {lang === 'hi' ? 'PDF सॉन्गबुक्स · ₹49' : 'PDF Songbooks · ₹49'}
+            {lang === 'hi' ? 'पीडीएफ सॉन्गबुक्स · ₹49' : 'PDF Songbooks · ₹49'}
           </a>
         </section>
 
@@ -1584,80 +1517,53 @@ function MySongsLyricsApp() {
                 </div>
               ) : visibleSongs.length === 0 ? (
                 <div className="bg-[#160D2B]/80 border border-[#322154] rounded-2xl p-7 text-center">
-                  {authReady && !user && songs.length === 0 ? (
-                    <>
-                      <h2 className="font-display text-lg font-bold text-white">
+                  <h2 className="font-display text-lg font-bold text-white">
+                    {lang === 'hi'
+                      ? `इस कैटेगरी में अभी कोई ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} गाना नहीं है`
+                      : `No ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} songs in this category yet`}
+                  </h2>
+                  {populatedBucketsInCategory.length > 0 ? (
+                    <div className="mt-3 space-y-2.5">
+                      <p className="text-sm text-[#D6CBEB]">
                         {lang === 'hi'
-                          ? 'गाने देखने के लिए Google से लॉगिन करें'
-                          : 'Sign in with Google to view songs'}
-                      </h2>
-                      <p className="mt-1 text-sm text-[#B4A6D1]">
-                        {lang === 'hi'
-                          ? 'लॉगिन करते ही इस कैटेगरी के सभी गाने और हिंदी लिरिक्स दिखने लगेंगे।'
-                          : 'Sign in with your Google account to view all songs and Hindi lyrics.'}
+                          ? 'इस कैटेगरी के गाने नीचे दिए गए राग / स्पीड में मौजूद हैं:'
+                          : 'Songs in this category are available under:'}
                       </p>
-                      <div className="mt-4 flex justify-center">
-                        <button
-                          type="button"
-                          onClick={handleGoogleSignIn}
-                          disabled={authBusy}
-                          className="inline-flex items-center justify-center gap-2 min-h-[46px] px-5 py-2.5 rounded-xl bg-white hover:bg-[#F5F0FF] text-[#170C2B] text-sm font-bold disabled:opacity-60 transition-colors whitespace-nowrap cursor-pointer"
-                        >
-                          {authBusy ? t.googleSigningIn : t.googleContinueBtn}
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <>
-                      <h2 className="font-display text-lg font-bold text-white">
-                        {lang === 'hi'
-                          ? `इस कैटेगरी में अभी कोई ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} गाना नहीं है`
-                          : `No ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} songs in this category yet`}
-                      </h2>
-                      {populatedBucketsInCategory.length > 0 ? (
-                        <div className="mt-3 space-y-2.5">
-                          <p className="text-sm text-[#D6CBEB]">
-                            {lang === 'hi'
-                              ? 'इस कैटेगरी के गाने नीचे दिए गए राग / स्पीड में मौजूद हैं:'
-                              : 'Songs in this category are available under:'}
-                          </p>
-                          <div className="flex flex-wrap items-center justify-center gap-2">
-                            {populatedBucketsInCategory.map((bucket) => (
-                              <button
-                                key={`${bucket.raga}-${bucket.speed}`}
-                                type="button"
-                                onClick={() => {
-                                  setSelectedRaga(bucket.raga);
-                                  setSelectedSpeed(bucket.speed);
-                                }}
-                                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FBBF4A] hover:bg-[#F3B034] text-[#170C2B] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
-                              >
-                                {t.ragaGenres[bucket.raga]} · {t.speeds[bucket.speed]} ({bucket.count})
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      ) : (
-                        <p className="mt-1 text-sm text-[#B4A6D1]">
-                          {isAdmin
-                            ? t.emptyCategoryDesc
-                            : lang === 'hi'
-                              ? 'जल्द ही नए गाने जोड़े जाएंगे।'
-                              : 'New songs will be added here soon.'}
-                        </p>
-                      )}
-                      {isAdmin && (
-                        <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        {populatedBucketsInCategory.map((bucket) => (
                           <button
+                            key={`${bucket.raga}-${bucket.speed}`}
                             type="button"
-                            onClick={handleOpenAddModal}
-                            className="min-h-[44px] px-5 py-2 rounded-xl bg-[#FF3B7F] hover:bg-[#E62E6E] text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                            onClick={() => {
+                              setSelectedRaga(bucket.raga);
+                              setSelectedSpeed(bucket.speed);
+                            }}
+                            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FBBF4A] hover:bg-[#F3B034] text-[#170C2B] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
                           >
-                            {t.newSongBtn}
+                            {t.ragaGenres[bucket.raga]} · {t.speeds[bucket.speed]} ({bucket.count})
                           </button>
-                        </div>
-                      )}
-                    </>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-sm text-[#B4A6D1]">
+                      {isAdmin
+                        ? t.emptyCategoryDesc
+                        : lang === 'hi'
+                          ? 'जल्द ही नए गाने जोड़े जाएंगे।'
+                          : 'New songs will be added here soon.'}
+                    </p>
+                  )}
+                  {isAdmin && (
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleOpenAddModal}
+                        className="min-h-[44px] px-5 py-2 rounded-xl bg-[#FF3B7F] hover:bg-[#E62E6E] text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        {t.newSongBtn}
+                      </button>
+                    </div>
                   )}
                 </div>
               ) : (
@@ -1700,6 +1606,7 @@ function MySongsLyricsApp() {
           onSaveRhythmList={handleSaveRhythmList}
         />
       </main>
+      )}
 
       {/* Website Footer: About Us, Contact Us, Privacy Policy, Disclaimer */}
       <footer className="w-full border-t border-[#2E1E50]/90 bg-[#0D071B]/85 mt-auto">
@@ -1774,21 +1681,23 @@ function MySongsLyricsApp() {
         />
       )}
 
-      {/* Lyrics Reader Modal (Read / Copy / Download PDF & TXT for all users; Edit & Delete for Admin only) */}
-      <SongDetailModal
-        song={readerSong}
-        t={t}
-        canEdit={isAdmin}
-        canDelete={isAdmin}
-        exportingPdf={exportingPdf}
-        onClose={() => setReaderSongId(null)}
-        onEdit={handleOpenEditModal}
-        onDelete={handleRequestDelete}
-        onToggleFavourite={handleToggleFavourite}
-        onCopy={handleCopySong}
-        onExportPdf={handleExportPdf}
-        onExportTxt={handleExportTxt}
-      />
+      {/* Lyrics Reader Modal (Only rendered for signed-in users) */}
+      {Boolean(user) && (
+        <SongDetailModal
+          song={readerSong}
+          t={t}
+          canEdit={isAdmin}
+          canDelete={isAdmin}
+          exportingPdf={exportingPdf}
+          onClose={() => setReaderSongId(null)}
+          onEdit={handleOpenEditModal}
+          onDelete={handleRequestDelete}
+          onToggleFavourite={handleToggleFavourite}
+          onCopy={handleCopySong}
+          onExportPdf={handleExportPdf}
+          onExportTxt={handleExportTxt}
+        />
+      )}
 
       {/* Owner-Only Delete Confirmation Modal */}
       {isAdmin && (

@@ -83,18 +83,18 @@ export function SpecialRhythmSection({
         <div>
           <h2
             id="special-rhythm-heading"
-            className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight"
+            className="font-display text-2xl sm:text-3xl font-bold text-white tracking-tight font-devanagari"
           >
-            {isHi ? 'स्पेशल रिदम सॉन्ग्स (Special Rhythm Songs)' : 'Special Rhythm Songs'}
+            {isHi ? 'स्पेशल रिदम सॉन्ग्स' : 'Special Rhythm Songs'}
           </h2>
-          <p className="mt-1 text-sm text-[#B8AACF]">
+          <p className="mt-1 text-sm text-[#B8AACF] font-devanagari">
             {isHi
               ? 'ताल चुनें और उस ताल के गानों की सीधी लिस्ट देखें (बिना लिरिक्स के)।'
               : 'Choose a rhythm taal to view its quick song list (titles only, without lyrics).'}
           </p>
         </div>
 
-        <p className="text-xs font-semibold text-[#FBBF4A] tabular-nums whitespace-nowrap">
+        <p className="text-xs font-semibold text-[#FBBF4A] tabular-nums whitespace-nowrap font-devanagari">
           {isHi ? '6 ताल · केवल गानों की लिस्ट' : '6 Rhythms · Song List Only'}
         </p>
       </div>
@@ -109,11 +109,11 @@ export function SpecialRhythmSection({
             id="special-rhythm-select"
             value={selectedRhythmId}
             onChange={(e) => setSelectedRhythmId(e.target.value as '' | SpecialRhythmId)}
-            className="w-full appearance-none min-h-[52px] pl-4 pr-11 py-3 rounded-xl border border-[#3B2B61] bg-[#130C24]/90 text-base font-semibold text-white focus:outline-none focus:border-[#FBBF4A] transition-colors cursor-pointer"
+            className="w-full appearance-none min-h-[52px] pl-4 pr-11 py-3 rounded-xl border border-[#3B2B61] bg-[#130C24]/90 text-base font-semibold text-white focus:outline-none focus:border-[#FBBF4A] transition-colors cursor-pointer font-devanagari"
           >
             <option value="" className="bg-[#160D2B] text-white">
               {isHi
-                ? '-- स्पेशल रिदम चुनें (Dadra, Rupak, Deepchandi...) --'
+                ? '-- स्पेशल रिदम चुनें (दादरा, रूपक, दीपचंदी...) --'
                 : '-- Select Special Rhythm (Dadra, Rupak, Deepchandi...) --'}
             </option>
             {SPECIAL_RHYTHMS.map((rhythm) => {
