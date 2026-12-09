@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ClipboardPaste, ExternalLink, Heart, RotateCcw, Save, X } from 'lucide-react';
+import { ChevronDown, ClipboardPaste, ExternalLink, RotateCcw, Save, X } from 'lucide-react';
 import { Translations } from '../lib/i18n';
 import { validateSongDraft } from '../lib/songStorage';
 import {
@@ -42,7 +42,6 @@ export function SongEditorModal({
   const [ragaGenre, setRagaGenre] = useState<RagaGenre>('Major');
   const [speed, setSpeed] = useState<SongSpeed>('Medium');
   const [hindiLyrics, setHindiLyrics] = useState('');
-  const [isFavourite, setIsFavourite] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [helperNotice, setHelperNotice] = useState<{
     text: string;
@@ -60,14 +59,12 @@ export function SongEditorModal({
       setRagaGenre(editingSong.ragaGenre);
       setSpeed(editingSong.speed || 'Medium');
       setHindiLyrics(editingSong.hindiLyrics);
-      setIsFavourite(editingSong.isFavourite);
     } else {
       setTitle('');
       setCategory(defaultCategory || 'Wedding Songs');
       setRagaGenre(defaultRaga || 'Major');
       setSpeed(defaultSpeed || 'Medium');
       setHindiLyrics('');
-      setIsFavourite(false);
     }
     setError(null);
     setHelperNotice(null);
@@ -100,7 +97,7 @@ export function SongEditorModal({
       hindiLyrics,
       englishLyrics: editingSong ? editingSong.englishLyrics : '',
       musicalNotes: editingSong ? editingSong.musicalNotes : '',
-      isFavourite,
+      isFavourite: false,
     };
 
     const validationError = validateSongDraft(draft);
@@ -294,23 +291,6 @@ export function SongEditorModal({
                 <ChevronDown className="w-5 h-5 text-[#B8AACF] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
             </div>
-          </div>
-
-          {/* Favourite Toggle */}
-          <div>
-            <button
-              type="button"
-              onClick={() => setIsFavourite((prev) => !prev)}
-              aria-pressed={isFavourite}
-              className={`inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border text-sm font-semibold transition-colors ${
-                isFavourite
-                  ? 'border-[#FF3B7F] bg-[#FF3B7F]/15 text-[#FF6DA0]'
-                  : 'border-[#3E2C66] bg-[#0D071B] text-[#CFC4E6] hover:border-[#FBBF4A]'
-              }`}
-            >
-              <Heart className={`w-4 h-4 ${isFavourite ? 'fill-[#FF3B7F] text-[#FF3B7F]' : ''}`} />
-              {isFavourite ? t.markedFavourite : t.markFavourite}
-            </button>
           </div>
 
           {/* Hindi Lyrics with Google Search & Direct Paste Helpers */}

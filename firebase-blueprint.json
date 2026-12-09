@@ -129,9 +129,9 @@
         "role"
       ]
     },
-    "UserFavourite": {
-      "title": "UserFavourite",
-      "description": "A private per-user bookmark linking a signed-in user to a favourited song.",
+    "UserShowPlaylistSong": {
+      "title": "UserShowPlaylistSong",
+      "description": "A private per-user entry linking a signed-in user to a song selected for their My Show Playlist.",
       "type": "object",
       "properties": {
         "songId": {
@@ -139,19 +139,19 @@
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "ID of the favourited song."
+          "description": "ID of the selected song."
         },
         "ownerId": {
           "type": "string",
           "minLength": 1,
           "maxLength": 128,
           "pattern": "^[a-zA-Z0-9_\\-]+$",
-          "description": "Firebase Auth UID of the user who favourited this song."
+          "description": "Firebase Auth UID of the user who selected this song."
         },
         "addedAt": {
           "type": "string",
           "format": "date-time",
-          "description": "Server timestamp when the song was added to favourites."
+          "description": "Server timestamp when the song was added to My Show Playlist."
         }
       },
       "required": [
@@ -174,15 +174,9 @@
       },
       "description": "Read-only admin roster managed outside the client."
     },
-    "/users/{userId}/favourites/{songId}": {
-      "schema": {
-        "$ref": "#/entities/UserFavourite"
-      },
-      "description": "Private per-user favourite songs readable and writable only by the owning signed-in user."
-    },
     "/users/{userId}/showPlaylist/{songId}": {
       "schema": {
-        "$ref": "#/entities/UserFavourite"
+        "$ref": "#/entities/UserShowPlaylistSong"
       },
       "description": "Private per-user My Show Playlist ticked songs readable and writable only by the owning signed-in user."
     }

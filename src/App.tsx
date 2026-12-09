@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { ChevronDown, FileText, Heart, LogOut, Search, ShieldCheck, X } from 'lucide-react';
+import { ChevronDown, FileText, LogOut, Search, ShieldCheck, X } from 'lucide-react';
 import { auth, googleProvider } from './lib/firebase';
 import {
   BulkSongPatch,
@@ -14,23 +14,17 @@ import {
   isPermissionDeniedError,
   loadLocalRhythmLists,
   loadLocalSongs,
-  loadUserFavouriteIds,
   loadUserShowPlaylistIds,
   sanitizeSongDraft,
   saveCloudRhythmList,
   saveLocalRhythmLists,
   saveLocalSongs,
-  saveUserFavouriteIds,
   saveUserShowPlaylistIds,
-  setCloudUserFavourite,
   setCloudUserShowPlaylistSong,
-  subscribeUserFavourites,
   subscribeUserShowPlaylist,
   subscribeUserSongs,
-  syncLocalFavouritesToCloud,
   syncLocalShowPlaylistToCloud,
   syncUnsyncedLocalSongsToCloud,
-  toggleCloudFavourite,
   updateCloudSong,
 } from './lib/songStorage';
 import {
@@ -70,7 +64,7 @@ import {
   SpecialRhythmId,
 } from './types/rhythm';
 
-type CategorySelection = '' | 'ALL' | 'FAVOURITES' | SongCategory;
+type CategorySelection = '' | 'ALL' | SongCategory;
 
 const SELECTED_CATEGORY_STORAGE_KEY = 'my_songs_lyrics_selected_category_v1';
 const SELECTED_RAGA_STORAGE_KEY = 'my_songs_lyrics_selected_raga_v1';
@@ -120,7 +114,7 @@ function loadSavedCategory(): CategorySelection {
   try {
     const saved = window.localStorage.getItem(SELECTED_CATEGORY_STORAGE_KEY);
     if (!saved) return '';
-    if (saved === 'ALL' || saved === 'FAVOURITES') return saved;
+    if (saved === 'ALL') return saved;
     if ((SONG_CATEGORIES as readonly string[]).includes(saved)) {
       return saved as SongCategory;
     }
@@ -188,8 +182,6 @@ function MySongsLyricsApp() {
   const [cloudRhythmDocIds, setCloudRhythmDocIds] = useState<
     Partial<Record<SpecialRhythmId, string>>
   >({});
-  const [localUserFavIds, setLocalUserFavIds] = useState<string[]>([]);
-  const [cloudUserFavIds, setCloudUserFavIds] = useState<string[] | null>(null);
   const [localShowPlaylistIds, setLocalShowPlaylistIds] = useState<string[]>([]);
   const [cloudShowPlaylistIds, setCloudShowPlaylistIds] = useState<string[] | null>(null);
   const [showPlaylistPickerOpen, setShowPlaylistPickerOpen] = useState(false);
@@ -200,7 +192,6 @@ function MySongsLyricsApp() {
   const [selectedCategory, setSelectedCategoryState] = useState<CategorySelection>(() =>
     loadSavedCategory()
   );
-  const [favCategoryFilter, setFavCategoryFilter] = useState<'ALL' | SongCategory>('ALL');
   const [selectedRaga, setSelectedRagaState] = useState<RagaGenre>(() => loadSavedRaga());
   const [selectedSpeed, setSelectedSpeedState] = useState<SongSpeed>(() => loadSavedSpeed());
   const [googleSearchText, setGoogleSearchText] = useState('');
@@ -377,46 +368,6 @@ function MySongsLyricsApp() {
     return unsubscribe;
   }, [authReady, uid, isAdmin]);
 
-  // Private per-user Favourite Songs: isolated strictly by uid, persisted in Firestore + per-UID localStorage
-  useEffect(() => {
-    if (!authReady || !uid) {
-      setLocalUserFavIds([]);
-      setCloudUserFavIds(null);
-      return;
-    }
-
-    const initialLocal = loadUserFavouriteIds(uid);
-    setLocalUserFavIds(initialLocal);
-    setCloudUserFavIds(null);
-
-    let firstSnapshot = true;
-    const unsubscribe = subscribeUserFavourites(
-      uid,
-      (cloudIds) => {
-        if (firstSnapshot) {
-          firstSnapshot = false;
-          const localNow = loadUserFavouriteIds(uid);
-          const merged = Array.from(new Set([...cloudIds, ...localNow]));
-          setCloudUserFavIds(merged);
-          setLocalUserFavIds(merged);
-          saveUserFavouriteIds(uid, merged);
-          if (localNow.some((id) => !cloudIds.includes(id))) {
-            void syncLocalFavouritesToCloud(uid, localNow, cloudIds);
-          }
-          return;
-        }
-        setCloudUserFavIds(cloudIds);
-        setLocalUserFavIds(cloudIds);
-        saveUserFavouriteIds(uid, cloudIds);
-      },
-      () => {
-        setCloudUserFavIds(null);
-      }
-    );
-
-    return unsubscribe;
-  }, [authReady, uid]);
-
   // Private per-user My Show Playlist: isolated strictly by uid, persisted in Firestore + per-UID localStorage
   useEffect(() => {
     if (!authReady || !uid) {
@@ -514,11 +465,6 @@ function MySongsLyricsApp() {
 
   const useCloudStorage = Boolean(uid && cloudMode !== 'local');
   const cloudSongIds = useMemo(() => new Set(cloudSongs.map((s) => s.id)), [cloudSongs]);
-  const effectiveUserFavIds = useMemo(
-    () => (cloudUserFavIds !== null ? cloudUserFavIds : localUserFavIds),
-    [cloudUserFavIds, localUserFavIds]
-  );
-  const effectiveUserFavSet = useMemo(() => new Set(effectiveUserFavIds), [effectiveUserFavIds]);
   const effectiveShowPlaylistIds = useMemo(
     () => (cloudShowPlaylistIds !== null ? cloudShowPlaylistIds : localShowPlaylistIds),
     [cloudShowPlaylistIds, localShowPlaylistIds]
@@ -529,49 +475,23 @@ function MySongsLyricsApp() {
   );
 
   const songs = useMemo(() => {
-    let base: Song[];
     if (!useCloudStorage) {
-      base = localSongs;
-    } else if (!isAdmin) {
-      // Signed-in regular users see strictly the live cloud songs added by the admin
-      base = cloudSongs;
-    } else {
-      // Admin sees live cloud songs plus any unsynced admin-added local songs
-      const merged = [...cloudSongs];
-      for (const localSong of localSongs) {
-        if (!cloudSongIds.has(localSong.id) && !isBundledPreloadedSongId(localSong.id)) {
-          merged.push(localSong);
-        }
-      }
-      merged.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
-      base = merged;
+      return localSongs;
     }
-
     if (!isAdmin) {
-      // Strictly private per-user favourites: a user ONLY sees their own favourited songs
-      return base.map((song) => ({
-        ...song,
-        isFavourite: effectiveUserFavSet.has(song.id),
-      }));
+      // Signed-in regular users see strictly the live cloud songs added by the admin
+      return cloudSongs;
     }
-
-    if (effectiveUserFavIds.length === 0 && cloudUserFavIds === null) {
-      return base;
+    // Admin sees live cloud songs plus any unsynced admin-added local songs
+    const merged = [...cloudSongs];
+    for (const localSong of localSongs) {
+      if (!cloudSongIds.has(localSong.id) && !isBundledPreloadedSongId(localSong.id)) {
+        merged.push(localSong);
+      }
     }
-    return base.map((song) => ({
-      ...song,
-      isFavourite: effectiveUserFavSet.has(song.id) || (cloudUserFavIds === null && song.isFavourite),
-    }));
-  }, [
-    useCloudStorage,
-    cloudSongs,
-    localSongs,
-    cloudSongIds,
-    isAdmin,
-    effectiveUserFavSet,
-    effectiveUserFavIds.length,
-    cloudUserFavIds,
-  ]);
+    merged.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+    return merged;
+  }, [useCloudStorage, cloudSongs, localSongs, cloudSongIds, isAdmin]);
 
   const rhythmLists = useMemo<RhythmSongLists>(() => {
     if (!useCloudStorage) {
@@ -698,25 +618,6 @@ function MySongsLyricsApp() {
     return map;
   }, [songs, showPlaylistSongs.length]);
 
-  const favouriteSongs = useMemo(() => songs.filter((s) => s.isFavourite), [songs]);
-  const favouriteCount = favouriteSongs.length;
-
-  const favCategoryCounts = useMemo(() => {
-    const map: Record<string, number> = {};
-    for (const cat of SONG_CATEGORIES) {
-      map[cat] = 0;
-    }
-    for (const song of favouriteSongs) {
-      map[song.category] = (map[song.category] || 0) + 1;
-    }
-    return map;
-  }, [favouriteSongs]);
-
-  const populatedFavCategories = useMemo(
-    () => SONG_CATEGORIES.filter((cat) => (favCategoryCounts[cat] || 0) > 0),
-    [favCategoryCounts]
-  );
-
   const readerSong = useMemo(() => {
     if (!readerSongId) return null;
     return songs.find((s) => s.id === readerSongId) ?? null;
@@ -726,10 +627,6 @@ function MySongsLyricsApp() {
 
   const categorySongs = useMemo(() => {
     if (!shouldShowSongs) return [];
-    if (selectedCategory === 'FAVOURITES') {
-      if (favCategoryFilter === 'ALL') return favouriteSongs;
-      return favouriteSongs.filter((song) => song.category === favCategoryFilter);
-    }
     if (selectedCategory === 'My show playlist') {
       return showPlaylistSongs;
     }
@@ -739,14 +636,7 @@ function MySongsLyricsApp() {
       }
       return true;
     });
-  }, [
-    shouldShowSongs,
-    songs,
-    selectedCategory,
-    favouriteSongs,
-    favCategoryFilter,
-    showPlaylistSongs,
-  ]);
+  }, [shouldShowSongs, songs, selectedCategory, showPlaylistSongs]);
 
   const ragaCounts = useMemo(() => {
     const counts: Record<RagaGenre, number> = {
@@ -871,18 +761,6 @@ function MySongsLyricsApp() {
     [selectedRaga, selectedSpeed, setSelectedRaga, setSelectedSpeed]
   );
 
-  const handleSelectFavCategoryWithAutoRaga = useCallback(
-    (nextFavCat: 'ALL' | SongCategory) => {
-      setFavCategoryFilter(nextFavCat);
-      const matching =
-        nextFavCat === 'ALL'
-          ? favouriteSongs
-          : favouriteSongs.filter((song) => song.category === nextFavCat);
-      autoSelectPopulatedRagaAndSpeed(matching);
-    },
-    [favouriteSongs, autoSelectPopulatedRagaAndSpeed]
-  );
-
   const handleToggleShowPlaylistSong = useCallback(
     (song: Song) => {
       if (!uid) return;
@@ -919,12 +797,6 @@ function MySongsLyricsApp() {
       setSelectedCategory(nextCategory);
       if (!nextCategory) return;
 
-      if (nextCategory === 'FAVOURITES') {
-        setFavCategoryFilter('ALL');
-        autoSelectPopulatedRagaAndSpeed(favouriteSongs);
-        return;
-      }
-
       if (nextCategory === 'My show playlist') {
         setShowPlaylistPickerOpen(showPlaylistSongs.length === 0);
         autoSelectPopulatedRagaAndSpeed(showPlaylistSongs);
@@ -938,13 +810,7 @@ function MySongsLyricsApp() {
 
       autoSelectPopulatedRagaAndSpeed(matchingInNext);
     },
-    [
-      songs,
-      favouriteSongs,
-      showPlaylistSongs,
-      setSelectedCategory,
-      autoSelectPopulatedRagaAndSpeed,
-    ]
+    [songs, showPlaylistSongs, setSelectedCategory, autoSelectPopulatedRagaAndSpeed]
   );
 
   const handleFullPageRefresh = () => {
@@ -1047,48 +913,6 @@ function MySongsLyricsApp() {
     } finally {
       setSaving(false);
     }
-  };
-
-  const handleToggleFavourite = async (song: Song) => {
-    const nextValue = !song.isFavourite;
-
-    // Persist private per-user favourites immediately in per-UID localStorage + cloud /users/{uid}/favourites
-    if (uid) {
-      const nextIds = nextValue
-        ? Array.from(new Set([...effectiveUserFavIds, song.id]))
-        : effectiveUserFavIds.filter((id) => id !== song.id);
-      setLocalUserFavIds(nextIds);
-      saveUserFavouriteIds(uid, nextIds);
-      if (cloudUserFavIds !== null) {
-        setCloudUserFavIds(nextIds);
-      }
-      void setCloudUserFavourite(uid, song.id, nextValue);
-    }
-
-    // For admin, also keep the song document's own flag in sync
-    if (isAdmin) {
-      const isCloudSong = useCloudStorage && uid && cloudSongIds.has(song.id);
-      if (isCloudSong) {
-        void toggleCloudFavourite(song.id, nextValue).catch(() => {
-          // Ignore if cloud song update fails
-        });
-      }
-      if (localSongs.some((s) => s.id === song.id)) {
-        const updated = localSongs.map((s) =>
-          s.id === song.id ? { ...s, isFavourite: nextValue, updatedAtMs: Date.now() } : s
-        );
-        setLocalSongs(updated);
-        saveLocalSongs(updated);
-      }
-    }
-
-    showToast(
-      nextValue
-        ? lang === 'hi'
-          ? 'पसंदीदा गानों में सेव हो गया! अब यह आपके अकाउंट में हमेशा रहेगा।'
-          : 'Added to your Favourite Songs! Saved permanently to your account.'
-        : t.toastFavRemoved
-    );
   };
 
   const handleRequestDelete = (song: Song) => {
@@ -1361,9 +1185,7 @@ function MySongsLyricsApp() {
   };
 
   const defaultEditorCategory: SongCategory =
-    selectedCategory && selectedCategory !== 'ALL' && selectedCategory !== 'FAVOURITES'
-      ? selectedCategory
-      : 'Wedding Songs';
+    selectedCategory && selectedCategory !== 'ALL' ? selectedCategory : 'Wedding Songs';
 
   return (
     <div className="min-h-screen text-white flex flex-col bg-[radial-gradient(ellipse_85%_48%_at_50%_6%,#311459_0%,#160A29_46%,#0B0615_100%)]">
@@ -1481,25 +1303,6 @@ function MySongsLyricsApp() {
               {t.newSongBtn}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              handleSelectCategoryWithAutoRaga('FAVOURITES');
-              document.getElementById('songs-list-section')?.scrollIntoView({ behavior: 'smooth' });
-            }}
-            className={`inline-flex items-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border text-sm sm:text-base font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer tabular-nums ${
-              selectedCategory === 'FAVOURITES'
-                ? 'border-[#FF3B7F] bg-[#FF3B7F] text-white'
-                : 'border-[#FF3B7F]/60 bg-[#1C1034]/80 hover:border-[#FF3B7F] hover:bg-[#271342] text-[#FF85B0]'
-            }`}
-          >
-            <Heart
-              className={`w-4 h-4 shrink-0 ${
-                selectedCategory === 'FAVOURITES' ? 'fill-white' : 'fill-[#FF3B7F]'
-              }`}
-            />
-            {t.optionFavourites} ({favouriteCount})
-          </button>
           <a
             href="#paid-pdf-store"
             className="inline-flex items-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border border-[#FBBF4A]/55 bg-[#1C1034]/80 hover:border-[#FBBF4A] hover:bg-[#241543] text-[#FBBF4A] text-sm sm:text-base font-bold transition-colors whitespace-nowrap shrink-0"
@@ -1536,9 +1339,6 @@ function MySongsLyricsApp() {
               </option>
               <option value="ALL" className="bg-[#160D2B] text-white">
                 {t.optionAllSongs} ({songs.length})
-              </option>
-              <option value="FAVOURITES" className="bg-[#160D2B] text-white">
-                ★ {t.optionFavourites} ({favouriteCount})
               </option>
               {SONG_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat} className="bg-[#160D2B] text-white">
@@ -1650,37 +1450,12 @@ function MySongsLyricsApp() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => handleSelectCategoryWithAutoRaga('FAVOURITES')}
+                    onClick={() => handleSelectCategoryWithAutoRaga('My show playlist')}
                     className="min-h-[40px] text-[#FF6DA0] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
                   >
-                    {t.showFavouritesQuickLink} ({favouriteCount})
+                    {t.categories['My show playlist']} ({showPlaylistSongs.length})
                   </button>
                 </div>
-              </div>
-            </div>
-          ) : selectedCategory === 'FAVOURITES' && favouriteCount === 0 ? (
-            <div className="bg-[#160D2B]/90 border border-[#FF3B7F]/40 rounded-2xl p-7 text-center space-y-3">
-              <div className="w-12 h-12 rounded-full bg-[#FF3B7F]/15 border border-[#FF3B7F]/40 text-[#FF3B7F] mx-auto flex items-center justify-center">
-                <Heart className="w-6 h-6" />
-              </div>
-              <h2 className="font-display text-lg sm:text-xl font-bold text-white font-devanagari">
-                {lang === 'hi'
-                  ? 'आपके पसंदीदा गानों की सूची अभी खाली है'
-                  : 'Your Favourite Songs section is empty'}
-              </h2>
-              <p className="text-sm text-[#C8BBE2] max-w-md mx-auto leading-relaxed font-devanagari">
-                {lang === 'hi'
-                  ? 'किसी भी गाने पर "पसंदीदा" दबाएँ — वह गाना अपने आप कैटेगरी, राग (मेजर, माइनर, सारंग) और स्पीड (तेज़, धीमा, मध्यम) के अनुसार यहाँ सेव हो जाएगा और केवल आपको ही हमेशा दिखाई देगा।'
-                  : 'Tap "Favourite" on any song — it will be arranged here automatically by Songs Category, Major/Minor/Sarang, and Fast/Slow/Medium, saved permanently just for you.'}
-              </p>
-              <div className="pt-2">
-                <button
-                  type="button"
-                  onClick={() => handleSelectCategoryWithAutoRaga('ALL')}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#FBBF4A] hover:bg-[#F3B034] text-[#170C2B] text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  {t.showAllQuickLink} ({songs.length})
-                </button>
               </div>
             </div>
           ) : selectedCategory === 'My show playlist' && showPlaylistSongs.length === 0 ? (
@@ -1714,95 +1489,6 @@ function MySongsLyricsApp() {
                     autoSelectPopulatedRagaAndSpeed(showPlaylistSongs);
                   }}
                 />
-              )}
-
-              {/* Dedicated Personal Favourite Songs Header + Songs Category Filter */}
-              {selectedCategory === 'FAVOURITES' && (
-                <div className="bg-[#160D2B]/90 border border-[#FF3B7F]/40 rounded-2xl p-4 sm:p-5 space-y-3.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex items-center gap-2.5">
-                      <Heart className="w-5 h-5 text-[#FF3B7F] fill-[#FF3B7F] shrink-0" />
-                      <div>
-                        <h3 className="font-display text-base sm:text-lg font-bold text-white font-devanagari">
-                          {lang === 'hi'
-                            ? `मेरे पसंदीदा गाने (${favouriteCount})`
-                            : `My Favourite Songs (${favouriteCount})`}
-                        </h3>
-                        <p className="text-xs text-[#C8BBE2] font-devanagari">
-                          {lang === 'hi'
-                            ? 'आपके अकाउंट में हमेशा के लिए सेव · केवल आपको दिखाई देते हैं'
-                            : 'Saved permanently to your account · Only visible to you'}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Step 1: Songs Category Filter inside Favourite Songs */}
-                  <div className="space-y-2">
-                    <label
-                      htmlFor="fav-songs-category-select"
-                      className="block text-xs font-bold text-[#FBBF4A] font-devanagari"
-                    >
-                      {lang === 'hi'
-                        ? 'गाने की कैटेगरी के अनुसार देखें:'
-                        : 'Arrange by Songs category:'}
-                    </label>
-                    <div className="relative">
-                      <select
-                        id="fav-songs-category-select"
-                        value={favCategoryFilter}
-                        onChange={(e) =>
-                          handleSelectFavCategoryWithAutoRaga(
-                            e.target.value as 'ALL' | SongCategory
-                          )
-                        }
-                        className="w-full appearance-none min-h-[48px] pl-4 pr-11 py-2.5 rounded-xl border border-[#3B2B61] bg-[#110824] text-sm sm:text-base font-semibold text-white focus:outline-none focus:border-[#FBBF4A] transition-colors cursor-pointer font-devanagari"
-                      >
-                        <option value="ALL" className="bg-[#160D2B] text-white">
-                          {lang === 'hi'
-                            ? `सभी पसंदीदा कैटेगरी (${favouriteCount})`
-                            : `All Favourite Categories (${favouriteCount})`}
-                        </option>
-                        {SONG_CATEGORIES.map((cat) => (
-                          <option key={cat} value={cat} className="bg-[#160D2B] text-white">
-                            {t.categories[cat]} ({favCategoryCounts[cat] || 0})
-                          </option>
-                        ))}
-                      </select>
-                      <ChevronDown className="w-5 h-5 text-[#B8AACF] absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
-                    </div>
-
-                    {populatedFavCategories.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                        <button
-                          type="button"
-                          onClick={() => handleSelectFavCategoryWithAutoRaga('ALL')}
-                          className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer tabular-nums font-devanagari ${
-                            favCategoryFilter === 'ALL'
-                              ? 'bg-[#FF3B7F] text-white'
-                              : 'bg-[#120A24] border border-[#322154] text-[#C8BBE2] hover:text-white'
-                          }`}
-                        >
-                          {lang === 'hi' ? 'सभी' : 'All'} ({favouriteCount})
-                        </button>
-                        {populatedFavCategories.map((cat) => (
-                          <button
-                            key={cat}
-                            type="button"
-                            onClick={() => handleSelectFavCategoryWithAutoRaga(cat)}
-                            className={`min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer tabular-nums font-devanagari ${
-                              favCategoryFilter === cat
-                                ? 'bg-[#FF3B7F] text-white'
-                                : 'bg-[#120A24] border border-[#322154] text-[#C8BBE2] hover:text-white'
-                            }`}
-                          >
-                            {t.categories[cat]} ({favCategoryCounts[cat]})
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
               )}
 
               {/* Strict Raga / Genre Tabs: Major, Minor, and Sarang Lists Always Separate */}
@@ -1925,18 +1611,14 @@ function MySongsLyricsApp() {
                     </div>
                   ) : (
                     <p className="mt-1 text-sm text-[#B4A6D1]">
-                      {selectedCategory === 'FAVOURITES'
-                        ? lang === 'hi'
-                          ? 'इस कैटेगरी में आपका कोई पसंदीदा गाना नहीं है। ऊपर से दूसरी पसंदीदा कैटेगरी चुनें।'
-                          : 'No favourite songs in this category yet. Choose another category above.'
-                        : isAdmin
-                          ? t.emptyCategoryDesc
-                          : lang === 'hi'
-                            ? 'जल्द ही नए गाने जोड़े जाएंगे।'
-                            : 'New songs will be added here soon.'}
+                      {isAdmin
+                        ? t.emptyCategoryDesc
+                        : lang === 'hi'
+                          ? 'जल्द ही नए गाने जोड़े जाएंगे।'
+                          : 'New songs will be added here soon.'}
                     </p>
                   )}
-                  {isAdmin && selectedCategory !== 'FAVOURITES' && (
+                  {isAdmin && (
                     <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
                       <button
                         type="button"
@@ -1958,7 +1640,6 @@ function MySongsLyricsApp() {
                       canEdit={isAdmin}
                       canDelete={isAdmin}
                       onOpen={(s) => setReaderSongId(s.id)}
-                      onToggleFavourite={handleToggleFavourite}
                       onEdit={handleOpenEditModal}
                       onDelete={handleRequestDelete}
                       onCopy={(s) => handleCopySong(s, 'hindi')}
@@ -2074,7 +1755,6 @@ function MySongsLyricsApp() {
           onClose={() => setReaderSongId(null)}
           onEdit={handleOpenEditModal}
           onDelete={handleRequestDelete}
-          onToggleFavourite={handleToggleFavourite}
           onCopy={handleCopySong}
           onExportPdf={handleExportPdf}
           onExportTxt={handleExportTxt}

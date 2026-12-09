@@ -214,7 +214,6 @@ export async function exportSongAsPdf(song: Song): Promise<void> {
         song.category,
         `Raga/Genre: ${song.ragaGenre}`,
         `Speed: ${song.speed}`,
-        song.isFavourite ? 'Favourite' : null,
       ]
         .filter(Boolean)
         .join('  ·  ');

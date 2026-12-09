@@ -7,7 +7,6 @@ import {
   Clock,
   Download,
   Edit3,
-  Heart,
   Plus,
   RefreshCw,
   Search,
@@ -117,7 +116,6 @@ export function AdminPanelModal({
   const [quickCategory, setQuickCategory] = useState<SongCategory>('Bollywood songs');
   const [quickRaga, setQuickRaga] = useState<RagaGenre>('Major');
   const [quickSpeed, setQuickSpeed] = useState<SongSpeed>('Medium');
-  const [quickFavourite, setQuickFavourite] = useState(false);
   const [quickHindiLyrics, setQuickHindiLyrics] = useState('');
   const [quickSaving, setQuickSaving] = useState(false);
 
@@ -243,7 +241,6 @@ export function AdminPanelModal({
     setQuickCategory(song.category);
     setQuickRaga(song.ragaGenre);
     setQuickSpeed(song.speed || 'Medium');
-    setQuickFavourite(song.isFavourite);
     setQuickHindiLyrics(song.hindiLyrics);
   };
 
@@ -260,7 +257,7 @@ export function AdminPanelModal({
         hindiLyrics: quickHindiLyrics,
         englishLyrics: quickEditSong.englishLyrics,
         musicalNotes: quickEditSong.musicalNotes,
-        isFavourite: quickFavourite,
+        isFavourite: false,
       });
       if (ok) {
         setQuickEditSong(null);
@@ -323,17 +320,6 @@ export function AdminPanelModal({
     setBulkBusy(true);
     try {
       await onBulkUpdateSongs(ids, { speed: bulkSpeedTarget });
-    } finally {
-      setBulkBusy(false);
-    }
-  };
-
-  const handleBulkSetFavourite = async (isFavourite: boolean) => {
-    const ids = Array.from(selectedIds);
-    if (ids.length === 0) return;
-    setBulkBusy(true);
-    try {
-      await onBulkUpdateSongs(ids, { isFavourite });
     } finally {
       setBulkBusy(false);
     }
@@ -563,26 +549,7 @@ export function AdminPanelModal({
                     </div>
                   </div>
 
-                  <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => setQuickFavourite((prev) => !prev)}
-                      className={`min-h-[40px] px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 ${
-                        quickFavourite
-                          ? 'bg-[#FF3B7F]/15 border-[#FF3B7F] text-[#FF8AB4]'
-                          : 'bg-[#160D2B] border-[#3B2B61] text-[#B8AACF]'
-                      }`}
-                    >
-                      <Heart className={`w-3.5 h-3.5 ${quickFavourite ? 'fill-current' : ''}`} />
-                      {quickFavourite
-                        ? isHi
-                          ? 'पसंदीदा है'
-                          : 'Favourited'
-                        : isHi
-                          ? 'पसंदीदा बनाएँ'
-                          : 'Mark Favourite'}
-                    </button>
-
+                  <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
@@ -880,30 +847,11 @@ export function AdminPanelModal({
                     </div>
                   </div>
 
-                  {/* Bulk Favourite Toggle */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void handleBulkSetFavourite(true)}
-                      disabled={bulkBusy}
-                      className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#3E2A66] bg-[#110922] hover:border-[#FF3B7F] text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Heart className="w-3.5 h-3.5 text-[#FF3B7F] fill-current" />
-                      {isHi ? 'पसंदीदा में जोड़ें' : 'Mark Favourite'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleBulkSetFavourite(false)}
-                      disabled={bulkBusy}
-                      className="min-h-[38px] px-3 py-1.5 rounded-xl border border-[#3E2A66] bg-[#110922] hover:border-[#B8AACF] text-xs font-semibold text-[#C8BBE2] inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <Heart className="w-3.5 h-3.5" />
-                      {isHi ? 'पसंदीदा से हटाएँ' : 'Remove Favourite'}
-                    </button>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => setSelectedIds(new Set())}
-                      className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold text-[#9B8DB8] hover:text-white ml-auto cursor-pointer"
+                      className="min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-semibold text-[#9B8DB8] hover:text-white cursor-pointer"
                     >
                       {isHi ? 'चयन हटाएँ' : 'Clear Selection'}
                     </button>
@@ -955,7 +903,6 @@ export function AdminPanelModal({
                           </p>
                           <p className="text-xs text-[#9B8DB8] truncate">
                             {song.category} · {song.ragaGenre} · {song.speed || 'Medium'}
-                            {song.isFavourite ? ' · ★' : ''}
                           </p>
                         </div>
 

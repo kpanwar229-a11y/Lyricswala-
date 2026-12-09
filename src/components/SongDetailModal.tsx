@@ -5,7 +5,6 @@ import {
   Edit3,
   ExternalLink,
   FileText,
-  Heart,
   Minus,
   Plus,
   Trash2,
@@ -23,7 +22,6 @@ interface SongDetailModalProps {
   onClose: () => void;
   onEdit: (song: Song) => void;
   onDelete: (song: Song) => void;
-  onToggleFavourite: (song: Song) => void;
   onCopy: (song: Song, section: LyricTab) => void;
   onExportPdf: (song: Song) => void;
   onExportTxt: (song: Song) => void;
@@ -40,7 +38,6 @@ export function SongDetailModal({
   onClose,
   onEdit,
   onDelete,
-  onToggleFavourite,
   onCopy,
   onExportPdf,
   onExportTxt,
@@ -177,21 +174,6 @@ export function SongDetailModal({
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
-
-              <button
-                type="button"
-                onClick={() => onToggleFavourite(song)}
-                aria-label={song.isFavourite ? t.markedFavourite : t.markFavourite}
-                aria-pressed={song.isFavourite}
-                className={`inline-flex items-center gap-1.5 min-h-[42px] px-3 rounded-xl text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                  song.isFavourite
-                    ? 'bg-[#FF3B7F]/20 text-[#FF3B7F] border border-[#FF3B7F]/45'
-                    : 'border border-[#3D2B63] bg-[#140B26] text-[#E9E1F7] hover:text-[#FF3B7F] hover:border-[#FF3B7F]/60'
-                }`}
-              >
-                <Heart className={`w-4 h-4 shrink-0 ${song.isFavourite ? 'fill-[#FF3B7F]' : ''}`} />
-                <span>{song.isFavourite ? t.favourited : t.markFavourite}</span>
-              </button>
 
               {canEdit && (
                 <button

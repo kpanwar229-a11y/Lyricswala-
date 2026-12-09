@@ -31,7 +31,6 @@ export interface Translations {
   songsCategoryLabel: string;
   selectCategoryPlaceholder: string;
   optionAllSongs: string;
-  optionFavourites: string;
   searchPlaceholder: string;
   clearSearch: string;
   googleSearchHeading: string;
@@ -48,7 +47,6 @@ export interface Translations {
   footerRights: string;
   selectCategoryHint: string;
   showAllQuickLink: string;
-  showFavouritesQuickLink: string;
   songCountLabel: (count: number) => string;
   noMatchTitle: string;
   noMatchDesc: string;
@@ -63,8 +61,6 @@ export interface Translations {
   fieldCategory: string;
   fieldRagaGenre: string;
   fieldSpeed: string;
-  markFavourite: string;
-  markedFavourite: string;
   fieldHindiLyrics: string;
   fieldHindiPlaceholder: string;
   editorGoogleLyricsBtn: string;
@@ -102,8 +98,6 @@ export interface Translations {
   edit: string;
   delete: string;
   close: string;
-  favourite: string;
-  favourited: string;
   updatedLabel: string;
   noHindiYet: string;
   noEnglishYet: string;
@@ -135,8 +129,6 @@ export interface Translations {
   toastSongUpdated: string;
   toastSongSavedCloud: string;
   toastSongSavedLocal: string;
-  toastFavAdded: string;
-  toastFavRemoved: string;
   toastSongDeleted: (title: string) => string;
   toastCopiedAll: string;
   toastCopiedHindi: string;
@@ -164,7 +156,7 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     googleSignInBtn: 'Sign in with Google',
     googleSigningIn: 'Signing in...',
     googleWelcomeTitle: 'Sign in with Google',
-    googleWelcomeDesc: 'Sign in with your Google account to view lyrics, save favourites, and download PDFs.',
+    googleWelcomeDesc: 'Sign in with your Google account to view lyrics, build your show playlist, and download PDFs.',
     googleContinueBtn: 'Continue with Google',
     adminPanelBtn: 'Admin Panel',
     adminLoginBtn: 'Sign in',
@@ -182,7 +174,6 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     songsCategoryLabel: 'Songs category',
     selectCategoryPlaceholder: '— Select category —',
     optionAllSongs: 'All Songs',
-    optionFavourites: 'Favourite Songs',
     searchPlaceholder: 'Search songs or lyrics',
     clearSearch: 'Clear search',
     googleSearchHeading: 'Search by Google',
@@ -199,7 +190,6 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     footerRights: 'All rights reserved.',
     selectCategoryHint: 'Select a Songs category above to see songs.',
     showAllQuickLink: 'Show all songs',
-    showFavouritesQuickLink: 'Favourite songs',
     songCountLabel: (count) => `${count} ${count === 1 ? 'song' : 'songs'}`,
     noMatchTitle: 'No matching songs found',
     noMatchDesc: 'Try another song name, singer, raga, or lyric line.',
@@ -214,8 +204,6 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     fieldCategory: 'Songs category',
     fieldRagaGenre: 'Raga , genre',
     fieldSpeed: 'Speed',
-    markFavourite: 'Add to Favourite Songs',
-    markedFavourite: 'Marked as Favourite',
     fieldHindiLyrics: 'Hindi Lyrics',
     fieldHindiPlaceholder: 'यहाँ हिंदी गीत के बोल लिखें या Google से कॉपी करके पेस्ट करें...',
     editorGoogleLyricsBtn: 'Find Lyrics on Google',
@@ -253,8 +241,6 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     edit: 'Edit',
     delete: 'Delete',
     close: 'Close',
-    favourite: 'Favourite',
-    favourited: 'Favourited',
     updatedLabel: 'Updated',
     noHindiYet: 'No Hindi lyrics added yet.',
     noEnglishYet: 'No English lyrics added yet.',
@@ -287,8 +273,6 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     toastSongUpdated: 'Song updated and saved.',
     toastSongSavedCloud: 'Song name, lyrics & category saved to cloud.',
     toastSongSavedLocal: 'Song name, lyrics & category saved.',
-    toastFavAdded: 'Added to Favourite Songs.',
-    toastFavRemoved: 'Removed from Favourite Songs.',
     toastSongDeleted: (title) => `Deleted "${title}".`,
     toastCopiedAll: 'Lyrics & notes copied.',
     toastCopiedHindi: 'Hindi lyrics copied.',
@@ -335,7 +319,7 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     googleSignInBtn: 'गूगल साइन इन',
     googleSigningIn: 'साइन इन हो रहा है...',
     googleWelcomeTitle: 'गूगल से साइन इन करें',
-    googleWelcomeDesc: 'लिरिक्स देखने, पसंदीदा गाने सेव करने और पीडीएफ डाउनलोड करने के लिए अपने गूगल खाते से साइन इन करें।',
+    googleWelcomeDesc: 'लिरिक्स देखने, अपनी शो प्लेलिस्ट बनाने और पीडीएफ डाउनलोड करने के लिए अपने गूगल खाते से साइन इन करें।',
     googleContinueBtn: 'गूगल से जारी रखें',
     adminPanelBtn: 'एडमिन पैनल',
     adminLoginBtn: 'साइन इन',
@@ -353,7 +337,6 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     songsCategoryLabel: 'गाने की कैटेगरी',
     selectCategoryPlaceholder: '— कैटेगरी चुनें —',
     optionAllSongs: 'सभी गाने',
-    optionFavourites: 'पसंदीदा गाने',
     searchPlaceholder: 'गाने या लिरिक्स खोजें',
     clearSearch: 'खोज साफ करें',
     googleSearchHeading: 'गूगल पर लिरिक्स खोजें',
@@ -370,7 +353,6 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     footerRights: 'सर्वाधिकार सुरक्षित।',
     selectCategoryHint: 'गाने देखने के लिए ऊपर से गाने की कैटेगरी चुनें।',
     showAllQuickLink: 'सभी गाने देखें',
-    showFavouritesQuickLink: 'पसंदीदा गाने',
     songCountLabel: (count) => `${count} गाने`,
     noMatchTitle: 'कोई गाना नहीं मिला',
     noMatchDesc: 'कोई दूसरा नाम, गायक, राग या बोल लिखकर खोजें।',
@@ -385,8 +367,6 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     fieldCategory: 'गाने की कैटेगरी',
     fieldRagaGenre: 'राग और शैली',
     fieldSpeed: 'स्पीड (गति)',
-    markFavourite: 'पसंदीदा गानों में जोड़ें',
-    markedFavourite: 'पसंदीदा में शामिल है',
     fieldHindiLyrics: 'हिंदी लिरिक्स',
     fieldHindiPlaceholder: 'यहाँ हिंदी गीत के बोल लिखें या गूगल से कॉपी करके पेस्ट करें...',
     editorGoogleLyricsBtn: 'गूगल पर लिरिक्स खोजें',
@@ -424,8 +404,6 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     edit: 'एडिट',
     delete: 'डिलीट',
     close: 'बंद करें',
-    favourite: 'पसंदीदा',
-    favourited: 'पसंदीदा है',
     updatedLabel: 'अपडेट:',
     noHindiYet: 'अभी हिंदी लिरिक्स नहीं जोड़े गए हैं।',
     noEnglishYet: 'अभी इंग्लिश लिरिक्स नहीं जोड़े गए हैं।',
@@ -458,8 +436,6 @@ export const TRANSLATIONS: Record<AppLanguage, Translations> = {
     toastSongUpdated: 'गाना अपडेट होकर सेव हो गया।',
     toastSongSavedCloud: 'गाने का नाम, लिरिक्स और कैटेगरी क्लाउड में सेव हो गए।',
     toastSongSavedLocal: 'गाने का नाम, लिरिक्स और कैटेगरी सेव हो गए।',
-    toastFavAdded: 'पसंदीदा गानों में जोड़ा गया।',
-    toastFavRemoved: 'पसंदीदा गानों से हटाया गया।',
     toastSongDeleted: (title) => `"${title}" डिलीट हो गया।`,
     toastCopiedAll: 'लिरिक्स कॉपी हो गए।',
     toastCopiedHindi: 'हिंदी लिरिक्स कॉपी हो गए।',

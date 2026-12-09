@@ -1,4 +1,4 @@
-import { Copy, Download, Edit3, FileText, Heart, Trash2 } from 'lucide-react';
+import { Copy, Download, Edit3, FileText, Trash2 } from 'lucide-react';
 import { Translations } from '../lib/i18n';
 import { Song } from '../types/song';
 
@@ -9,7 +9,6 @@ interface SongCardProps {
   canDelete: boolean;
   matchHint?: string;
   onOpen: (song: Song) => void;
-  onToggleFavourite: (song: Song) => void;
   onEdit: (song: Song) => void;
   onDelete: (song: Song) => void;
   onCopy: (song: Song) => void;
@@ -24,7 +23,6 @@ export function SongCard({
   canDelete,
   matchHint,
   onOpen,
-  onToggleFavourite,
   onEdit,
   onDelete,
   onCopy,
@@ -79,21 +77,6 @@ export function SongCard({
         </button>
 
         <div className="flex items-center gap-0.5">
-          <button
-            type="button"
-            onClick={() => onToggleFavourite(song)}
-            aria-label={song.isFavourite ? t.favourited : t.markFavourite}
-            title={song.isFavourite ? t.favourited : t.markFavourite}
-            aria-pressed={song.isFavourite}
-            className={`inline-flex items-center gap-1.5 min-h-[42px] px-2.5 rounded-xl text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-              song.isFavourite
-                ? 'text-[#FF3B7F] bg-[#FF3B7F]/15 border border-[#FF3B7F]/35'
-                : 'text-[#C8BBE2] hover:text-[#FF3B7F] hover:bg-white/5 border border-transparent'
-            }`}
-          >
-            <Heart className={`w-4 h-4 shrink-0 ${song.isFavourite ? 'fill-[#FF3B7F]' : ''}`} />
-            <span>{song.isFavourite ? t.favourited : t.favourite}</span>
-          </button>
 
           <button
             type="button"
