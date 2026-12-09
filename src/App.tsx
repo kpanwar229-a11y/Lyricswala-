@@ -1732,7 +1732,6 @@ function MySongsLyricsApp() {
           onClose={() => setReaderSongId(null)}
           onEdit={handleOpenEditModal}
           onDelete={handleRequestDelete}
-          onCopy={handleCopySong}
         />
       )}
 

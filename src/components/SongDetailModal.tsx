@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import {
-  Copy,
   Edit3,
   ExternalLink,
   Minus,
@@ -9,7 +8,7 @@ import {
   X,
 } from 'lucide-react';
 import { Translations } from '../lib/i18n';
-import { LyricTab, Song } from '../types/song';
+import { Song } from '../types/song';
 
 interface SongDetailModalProps {
   song: Song | null;
@@ -19,7 +18,6 @@ interface SongDetailModalProps {
   onClose: () => void;
   onEdit: (song: Song) => void;
   onDelete: (song: Song) => void;
-  onCopy: (song: Song, section: LyricTab) => void;
 }
 
 const FONT_SIZES = ['text-sm', 'text-base', 'text-lg', 'text-xl', 'text-2xl'] as const;
@@ -32,7 +30,6 @@ export function SongDetailModal({
   onClose,
   onEdit,
   onDelete,
-  onCopy,
 }: SongDetailModalProps) {
   const [fontSizeIdx, setFontSizeIdx] = useState(1);
 
@@ -114,18 +111,9 @@ export function SongDetailModal({
             </button>
           </div>
 
-          {/* Primary Actions & Font Size */}
-          <div className="mt-4 flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => onCopy(song, 'hindi')}
-              className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl bg-[#FF3B7F] text-white text-xs sm:text-sm font-semibold hover:bg-[#E62E6E] transition-colors whitespace-nowrap"
-            >
-              <Copy className="w-4 h-4" />
-              {t.copyAll}
-            </button>
-
-            <div className="flex items-center gap-1 ml-auto">
+          {/* Font Size & Admin Actions */}
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+            <div className="flex items-center gap-1">
               <div className="flex items-center gap-0.5 bg-[#110921] border border-[#2F1E4F] rounded-xl p-1 mr-1">
                 <button
                   type="button"
@@ -180,16 +168,6 @@ export function SongDetailModal({
               <h3 className="font-display text-base font-bold text-[#FBBF4A]">
                 {t.fieldHindiLyrics}
               </h3>
-              {hasHindi && (
-                <button
-                  type="button"
-                  onClick={() => onCopy(song, 'hindi')}
-                  className="inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg text-xs font-semibold text-[#D5C9EB] hover:text-white hover:bg-white/10 whitespace-nowrap"
-                >
-                  <Copy className="w-3.5 h-3.5" />
-                  {t.copyHindi}
-                </button>
-              )}
             </div>
             {hasHindi ? (
               <div
