@@ -170,7 +170,7 @@ service cloud.firestore {
         isAdmin();
     }
 
-    function isValidUserFavourite(data, songId) {
+    function isValidUserSongBookmark(data, songId) {
       return data.keys().hasAll(['songId', 'ownerId', 'addedAt']) &&
         data.keys().hasOnly(['songId', 'ownerId', 'addedAt']) &&
         data.songId is string &&
@@ -190,7 +190,26 @@ service cloud.firestore {
         isValidId(userId) &&
         isValidId(songId) &&
         request.auth.uid == userId &&
-        isValidUserFavourite(incoming(), songId) &&
+        isValidUserSongBookmark(incoming(), songId) &&
+        incoming().addedAt == request.time;
+
+      allow delete: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(songId) &&
+        request.auth.uid == userId;
+    }
+
+    // PRIVATE PER-USER MY SHOW PLAYLIST: Only the signed-in user can read or manage their own ticked songs
+    match /users/{userId}/showPlaylist/{songId} {
+      allow get, list: if isSignedIn() &&
+        isValidId(userId) &&
+        request.auth.uid == userId;
+
+      allow create, update: if isSignedIn() &&
+        isValidId(userId) &&
+        isValidId(songId) &&
+        request.auth.uid == userId &&
+        isValidUserSongBookmark(incoming(), songId) &&
         incoming().addedAt == request.time;
 
       allow delete: if isSignedIn() &&

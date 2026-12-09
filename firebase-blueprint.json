@@ -179,6 +179,12 @@
         "$ref": "#/entities/UserFavourite"
       },
       "description": "Private per-user favourite songs readable and writable only by the owning signed-in user."
+    },
+    "/users/{userId}/showPlaylist/{songId}": {
+      "schema": {
+        "$ref": "#/entities/UserFavourite"
+      },
+      "description": "Private per-user My Show Playlist ticked songs readable and writable only by the owning signed-in user."
     }
   }
 }

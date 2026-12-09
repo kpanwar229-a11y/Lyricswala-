@@ -15,15 +15,20 @@ import {
   loadLocalRhythmLists,
   loadLocalSongs,
   loadUserFavouriteIds,
+  loadUserShowPlaylistIds,
   sanitizeSongDraft,
   saveCloudRhythmList,
   saveLocalRhythmLists,
   saveLocalSongs,
   saveUserFavouriteIds,
+  saveUserShowPlaylistIds,
   setCloudUserFavourite,
+  setCloudUserShowPlaylistSong,
   subscribeUserFavourites,
+  subscribeUserShowPlaylist,
   subscribeUserSongs,
   syncLocalFavouritesToCloud,
+  syncLocalShowPlaylistToCloud,
   syncUnsyncedLocalSongsToCloud,
   toggleCloudFavourite,
   updateCloudSong,
@@ -57,6 +62,7 @@ import { PaidPdfStoreSection } from './components/PaidPdfStoreSection';
 import { SpecialRhythmSection } from './components/SpecialRhythmSection';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { AuthGateScreen } from './components/AuthGateScreen';
+import { ShowPlaylistPicker } from './components/ShowPlaylistPicker';
 import {
   createEmptyRhythmLists,
   RhythmSongLists,
@@ -184,6 +190,9 @@ function MySongsLyricsApp() {
   >({});
   const [localUserFavIds, setLocalUserFavIds] = useState<string[]>([]);
   const [cloudUserFavIds, setCloudUserFavIds] = useState<string[] | null>(null);
+  const [localShowPlaylistIds, setLocalShowPlaylistIds] = useState<string[]>([]);
+  const [cloudShowPlaylistIds, setCloudShowPlaylistIds] = useState<string[] | null>(null);
+  const [showPlaylistPickerOpen, setShowPlaylistPickerOpen] = useState(false);
   const [cloudSongs, setCloudSongs] = useState<Song[]>([]);
   const [cloudMode, setCloudMode] = useState<CloudSyncMode>('local');
   const [loadingCloud, setLoadingCloud] = useState(false);
@@ -408,6 +417,46 @@ function MySongsLyricsApp() {
     return unsubscribe;
   }, [authReady, uid]);
 
+  // Private per-user My Show Playlist: isolated strictly by uid, persisted in Firestore + per-UID localStorage
+  useEffect(() => {
+    if (!authReady || !uid) {
+      setLocalShowPlaylistIds([]);
+      setCloudShowPlaylistIds(null);
+      return;
+    }
+
+    const initialLocal = loadUserShowPlaylistIds(uid);
+    setLocalShowPlaylistIds(initialLocal);
+    setCloudShowPlaylistIds(null);
+
+    let firstSnapshot = true;
+    const unsubscribe = subscribeUserShowPlaylist(
+      uid,
+      (cloudIds) => {
+        if (firstSnapshot) {
+          firstSnapshot = false;
+          const localNow = loadUserShowPlaylistIds(uid);
+          const merged = Array.from(new Set([...cloudIds, ...localNow]));
+          setCloudShowPlaylistIds(merged);
+          setLocalShowPlaylistIds(merged);
+          saveUserShowPlaylistIds(uid, merged);
+          if (localNow.some((id) => !cloudIds.includes(id))) {
+            void syncLocalShowPlaylistToCloud(uid, localNow, cloudIds);
+          }
+          return;
+        }
+        setCloudShowPlaylistIds(cloudIds);
+        setLocalShowPlaylistIds(cloudIds);
+        saveUserShowPlaylistIds(uid, cloudIds);
+      },
+      () => {
+        setCloudShowPlaylistIds(null);
+      }
+    );
+
+    return unsubscribe;
+  }, [authReady, uid]);
+
   const syncedLocalAttemptedRef = useRef<string | null>(null);
 
   useEffect(() => {
@@ -470,6 +519,14 @@ function MySongsLyricsApp() {
     [cloudUserFavIds, localUserFavIds]
   );
   const effectiveUserFavSet = useMemo(() => new Set(effectiveUserFavIds), [effectiveUserFavIds]);
+  const effectiveShowPlaylistIds = useMemo(
+    () => (cloudShowPlaylistIds !== null ? cloudShowPlaylistIds : localShowPlaylistIds),
+    [cloudShowPlaylistIds, localShowPlaylistIds]
+  );
+  const effectiveShowPlaylistSet = useMemo(
+    () => new Set(effectiveShowPlaylistIds),
+    [effectiveShowPlaylistIds]
+  );
 
   const songs = useMemo(() => {
     let base: Song[];
@@ -623,6 +680,11 @@ function MySongsLyricsApp() {
     }
   };
 
+  const showPlaylistSongs = useMemo(
+    () => songs.filter((song) => effectiveShowPlaylistSet.has(song.id)),
+    [songs, effectiveShowPlaylistSet]
+  );
+
   const categoryCounts = useMemo(() => {
     const map: Record<string, number> = {};
     for (const cat of SONG_CATEGORIES) {
@@ -631,8 +693,10 @@ function MySongsLyricsApp() {
     for (const song of songs) {
       map[song.category] = (map[song.category] || 0) + 1;
     }
+    // My show playlist reflects this signed-in user's own ticked songs
+    map['My show playlist'] = showPlaylistSongs.length;
     return map;
-  }, [songs]);
+  }, [songs, showPlaylistSongs.length]);
 
   const favouriteSongs = useMemo(() => songs.filter((s) => s.isFavourite), [songs]);
   const favouriteCount = favouriteSongs.length;
@@ -666,13 +730,23 @@ function MySongsLyricsApp() {
       if (favCategoryFilter === 'ALL') return favouriteSongs;
       return favouriteSongs.filter((song) => song.category === favCategoryFilter);
     }
+    if (selectedCategory === 'My show playlist') {
+      return showPlaylistSongs;
+    }
     return songs.filter((song) => {
       if (selectedCategory !== 'ALL') {
         return song.category === selectedCategory;
       }
       return true;
     });
-  }, [shouldShowSongs, songs, selectedCategory, favouriteSongs, favCategoryFilter]);
+  }, [
+    shouldShowSongs,
+    songs,
+    selectedCategory,
+    favouriteSongs,
+    favCategoryFilter,
+    showPlaylistSongs,
+  ]);
 
   const ragaCounts = useMemo(() => {
     const counts: Record<RagaGenre, number> = {
@@ -809,6 +883,37 @@ function MySongsLyricsApp() {
     [favouriteSongs, autoSelectPopulatedRagaAndSpeed]
   );
 
+  const handleToggleShowPlaylistSong = useCallback(
+    (song: Song) => {
+      if (!uid) return;
+      const isIncluded = effectiveShowPlaylistSet.has(song.id);
+      const nextIncluded = !isIncluded;
+      const nextIds = nextIncluded
+        ? Array.from(new Set([...effectiveShowPlaylistIds, song.id]))
+        : effectiveShowPlaylistIds.filter((id) => id !== song.id);
+
+      setLocalShowPlaylistIds(nextIds);
+      saveUserShowPlaylistIds(uid, nextIds);
+      if (cloudShowPlaylistIds !== null) {
+        setCloudShowPlaylistIds(nextIds);
+      }
+      void setCloudUserShowPlaylistSong(uid, song.id, nextIncluded);
+
+      if (nextIncluded) {
+        setSelectedRaga(song.ragaGenre);
+        setSelectedSpeed(song.speed || 'Medium');
+      }
+    },
+    [
+      uid,
+      effectiveShowPlaylistSet,
+      effectiveShowPlaylistIds,
+      cloudShowPlaylistIds,
+      setSelectedRaga,
+      setSelectedSpeed,
+    ]
+  );
+
   const handleSelectCategoryWithAutoRaga = useCallback(
     (nextCategory: CategorySelection) => {
       setSelectedCategory(nextCategory);
@@ -820,6 +925,12 @@ function MySongsLyricsApp() {
         return;
       }
 
+      if (nextCategory === 'My show playlist') {
+        setShowPlaylistPickerOpen(showPlaylistSongs.length === 0);
+        autoSelectPopulatedRagaAndSpeed(showPlaylistSongs);
+        return;
+      }
+
       const matchingInNext = songs.filter((song) => {
         if (nextCategory !== 'ALL') return song.category === nextCategory;
         return true;
@@ -827,7 +938,13 @@ function MySongsLyricsApp() {
 
       autoSelectPopulatedRagaAndSpeed(matchingInNext);
     },
-    [songs, favouriteSongs, setSelectedCategory, autoSelectPopulatedRagaAndSpeed]
+    [
+      songs,
+      favouriteSongs,
+      showPlaylistSongs,
+      setSelectedCategory,
+      autoSelectPopulatedRagaAndSpeed,
+    ]
   );
 
   const handleFullPageRefresh = () => {
@@ -1566,8 +1683,39 @@ function MySongsLyricsApp() {
                 </button>
               </div>
             </div>
+          ) : selectedCategory === 'My show playlist' && showPlaylistSongs.length === 0 ? (
+            <ShowPlaylistPicker
+              lang={lang}
+              t={t}
+              allSongs={songs}
+              selectedSongIds={effectiveShowPlaylistSet}
+              open={true}
+              onToggleOpen={() => setShowPlaylistPickerOpen((prev) => !prev)}
+              onToggleSong={handleToggleShowPlaylistSong}
+              onDone={() => {
+                setShowPlaylistPickerOpen(false);
+                autoSelectPopulatedRagaAndSpeed(showPlaylistSongs);
+              }}
+            />
           ) : (
             <div className="space-y-4">
+              {/* Interactive Song Picker when My show playlist is selected */}
+              {selectedCategory === 'My show playlist' && (
+                <ShowPlaylistPicker
+                  lang={lang}
+                  t={t}
+                  allSongs={songs}
+                  selectedSongIds={effectiveShowPlaylistSet}
+                  open={showPlaylistPickerOpen}
+                  onToggleOpen={() => setShowPlaylistPickerOpen((prev) => !prev)}
+                  onToggleSong={handleToggleShowPlaylistSong}
+                  onDone={() => {
+                    setShowPlaylistPickerOpen(false);
+                    autoSelectPopulatedRagaAndSpeed(showPlaylistSongs);
+                  }}
+                />
+              )}
+
               {/* Dedicated Personal Favourite Songs Header + Songs Category Filter */}
               {selectedCategory === 'FAVOURITES' && (
                 <div className="bg-[#160D2B]/90 border border-[#FF3B7F]/40 rounded-2xl p-4 sm:p-5 space-y-3.5">
