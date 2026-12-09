@@ -12,7 +12,7 @@ interface InfoPageModalProps {
   onSwitchPage: (page: InfoPageId) => void;
 }
 
-const CONTACT_EMAIL = 'kpanwar229@gmail.com';
+const CONTACT_EMAIL = 'songsdairy@gmail.com';
 
 interface PageSection {
   heading: string;
@@ -80,7 +80,7 @@ const PAGE_CONTENT: Record<AppLanguage, Record<InfoPageId, PageCopy>> = {
         {
           heading: '3. Data Security & Contact',
           paragraphs: [
-            'We do not sell or rent your personal information to third parties. If you have any privacy questions or wish to request deletion of your synced data, please email us at kpanwar229@gmail.com.',
+            'We do not sell or rent your personal information to third parties. If you have any privacy questions or wish to request deletion of your synced data, please email us at songsdairy@gmail.com.',
           ],
         },
       ],
@@ -99,7 +99,7 @@ const PAGE_CONTENT: Record<AppLanguage, Record<InfoPageId, PageCopy>> = {
           heading: '2. Copyright & User-Submitted Content',
           paragraphs: [
             'We respect all intellectual property and copyright laws. Traditional folk songs and public-domain devotional works are shared for cultural preservation. Any lyrics added by users remain the sole responsibility of the user who submits them.',
-            'All song titles, film names, and artist names belong to their respective copyright holders. If you are a copyright owner and believe any content on this website infringes your rights, please contact kpanwar229@gmail.com and we will promptly remove it.',
+            'All song titles, film names, and artist names belong to their respective copyright holders. If you are a copyright owner and believe any content on this website infringes your rights, please contact songsdairy@gmail.com and we will promptly remove it.',
           ],
         },
         {

@@ -7,11 +7,17 @@ import { getPublicBundleSummaries } from './server/data/pdfBundlesCatalog.ts';
 import type { PaymentGatewayMode } from './src/types/pdfBundle.ts';
 import { SONG_CATEGORIES, type SongCategory } from './src/types/song.ts';
 import {
+  SUGGESTION_LIMITS,
+  SUGGESTION_STATUSES,
+  type SuggestionStatus,
+} from './src/types/suggestion.ts';
+import {
   verifyAdminAuthorizationHeader,
   verifyFirebaseUserAuthorizationHeader,
 } from './server/auth/verifyAdminToken.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
+const OWNER_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'kpanwar229@gmail.com').trim().toLowerCase();
 const AUTHORITATIVE_PRICE_INR = 49;
 const AUTHORITATIVE_AMOUNT_PAISE = AUTHORITATIVE_PRICE_INR * 100;
 const PAYMENT_SIGNING_SECRET =
@@ -45,6 +51,56 @@ const pendingOrders = new Map<string, PendingPaymentOrder>();
 const verifiedOrders: VerifiedOrderRecord[] = [];
 const MAX_PENDING_ORDERS = 1000;
 const ORDER_TTL_MS = 30 * 60 * 1000;
+
+interface ServerSongSuggestionRecord {
+  id: string;
+  userId: string;
+  suggestedByName: string;
+  songName: string;
+  category: SongCategory;
+  singerOrNote: string;
+  status: SuggestionStatus;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+const SUGGESTIONS_FILE = path.resolve(process.cwd(), '.data', 'song-suggestions.json');
+const MAX_SERVER_SUGGESTIONS = 500;
+
+function loadServerSuggestionsFromDisk(): ServerSongSuggestionRecord[] {
+  try {
+    if (!fs.existsSync(SUGGESTIONS_FILE)) return [];
+    const raw = fs.readFileSync(SUGGESTIONS_FILE, 'utf8');
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is ServerSongSuggestionRecord =>
+        Boolean(item) &&
+        typeof item === 'object' &&
+        typeof (item as ServerSongSuggestionRecord).id === 'string' &&
+        typeof (item as ServerSongSuggestionRecord).songName === 'string'
+    );
+  } catch {
+    return [];
+  }
+}
+
+let serverSuggestions: ServerSongSuggestionRecord[] = loadServerSuggestionsFromDisk();
+
+function saveServerSuggestionsToDisk(): void {
+  try {
+    fs.mkdirSync(path.dirname(SUGGESTIONS_FILE), { recursive: true });
+    fs.writeFileSync(SUGGESTIONS_FILE, JSON.stringify(serverSuggestions, null, 2), 'utf8');
+  } catch {
+    // Keep in-memory store active even on read-only filesystems
+  }
+}
+
+function isValidSuggestionStatus(value: unknown): value is SuggestionStatus {
+  return (
+    typeof value === 'string' && (SUGGESTION_STATUSES as readonly string[]).includes(value)
+  );
+}
 
 function pruneExpiredOrders(): void {
   const cutoff = Date.now() - ORDER_TTL_MS;
@@ -173,6 +229,19 @@ async function startServer() {
       '',
     ].join('\n');
     res.type('application/xml; charset=utf-8').send(xml);
+  });
+
+  // Public website logo for WhatsApp, Facebook & Instagram OpenGraph preview cards
+  app.get('/share-logo.jpg', (_req: Request, res: Response) => {
+    const publicLogo = path.resolve(process.cwd(), 'public', 'share-logo.jpg');
+    const distLogo = path.resolve(process.cwd(), 'dist', 'share-logo.jpg');
+    const logoPath = fs.existsSync(publicLogo) ? publicLogo : distLogo;
+    if (fs.existsSync(logoPath)) {
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+      res.type('image/jpeg').sendFile(logoPath);
+    } else {
+      res.status(404).end();
+    }
   });
 
   // Public payment gateway configuration (never exposes secret keys)
@@ -401,6 +470,137 @@ async function startServer() {
     });
   });
 
+  // Song Suggestions API (verified Google users submit & see their own; verified Admin sees all, updates status, deletes)
+  app.get('/api/suggestions', async (req: Request, res: Response) => {
+    const authResult = await verifyFirebaseUserAuthorizationHeader(req.headers.authorization);
+    if (!authResult.ok) {
+      res.status(authResult.status).json({ error: authResult.error });
+      return;
+    }
+
+    const isAdmin =
+      authResult.user.emailVerified && authResult.user.email === OWNER_ADMIN_EMAIL;
+
+    const visible = isAdmin
+      ? serverSuggestions.slice(0, 200)
+      : serverSuggestions.filter((item) => item.userId === authResult.user.uid).slice(0, 100);
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ suggestions: visible });
+  });
+
+  app.post('/api/suggestions', async (req: Request, res: Response) => {
+    const authResult = await verifyFirebaseUserAuthorizationHeader(req.headers.authorization);
+    if (!authResult.ok) {
+      res.status(authResult.status).json({ error: authResult.error });
+      return;
+    }
+    if (!authResult.user.emailVerified) {
+      res.status(403).json({ error: 'Verified Google account is required.' });
+      return;
+    }
+
+    const body = (req.body || {}) as {
+      songName?: unknown;
+      category?: unknown;
+      singerOrNote?: unknown;
+    };
+
+    const songName =
+      typeof body.songName === 'string'
+        ? body.songName.trim().slice(0, SUGGESTION_LIMITS.SONG_NAME_MAX)
+        : '';
+    if (songName.length < SUGGESTION_LIMITS.SONG_NAME_MIN) {
+      res.status(400).json({ error: 'Please enter a song name.' });
+      return;
+    }
+
+    const category: SongCategory = isValidSongCategory(body.category)
+      ? body.category
+      : 'Wedding Songs';
+    const singerOrNote =
+      typeof body.singerOrNote === 'string'
+        ? body.singerOrNote.trim().slice(0, SUGGESTION_LIMITS.NOTE_MAX)
+        : '';
+
+    const now = Date.now();
+    const suggestion: ServerSongSuggestionRecord = {
+      id: `sug_${now}_${crypto.randomBytes(5).toString('hex')}`,
+      userId: authResult.user.uid,
+      suggestedByName: authResult.user.name.slice(0, SUGGESTION_LIMITS.SUGGESTED_BY_NAME_MAX),
+      songName,
+      category,
+      singerOrNote,
+      status: 'pending',
+      createdAtMs: now,
+      updatedAtMs: now,
+    };
+
+    serverSuggestions.unshift(suggestion);
+    if (serverSuggestions.length > MAX_SERVER_SUGGESTIONS) {
+      serverSuggestions = serverSuggestions.slice(0, MAX_SERVER_SUGGESTIONS);
+    }
+    saveServerSuggestionsToDisk();
+
+    res.status(201).json({ suggestion });
+  });
+
+  app.patch('/api/suggestions/:id', async (req: Request, res: Response) => {
+    const authResult = await verifyAdminAuthorizationHeader(req.headers.authorization);
+    if (!authResult.ok) {
+      res.status(authResult.status).json({ error: authResult.error });
+      return;
+    }
+
+    const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+    if (!id || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
+      res.status(400).json({ error: 'Invalid suggestion ID.' });
+      return;
+    }
+
+    const body = (req.body || {}) as { status?: unknown };
+    if (!isValidSuggestionStatus(body.status)) {
+      res.status(400).json({ error: 'Invalid suggestion status.' });
+      return;
+    }
+
+    const target = serverSuggestions.find((item) => item.id === id);
+    if (!target) {
+      res.status(404).json({ error: 'Suggestion not found.' });
+      return;
+    }
+
+    target.status = body.status;
+    target.updatedAtMs = Date.now();
+    saveServerSuggestionsToDisk();
+
+    res.json({ suggestion: target });
+  });
+
+  app.delete('/api/suggestions/:id', async (req: Request, res: Response) => {
+    const authResult = await verifyAdminAuthorizationHeader(req.headers.authorization);
+    if (!authResult.ok) {
+      res.status(authResult.status).json({ error: authResult.error });
+      return;
+    }
+
+    const id = typeof req.params.id === 'string' ? req.params.id.trim() : '';
+    if (!id || !/^[a-zA-Z0-9_-]{1,128}$/.test(id)) {
+      res.status(400).json({ error: 'Invalid suggestion ID.' });
+      return;
+    }
+
+    const before = serverSuggestions.length;
+    serverSuggestions = serverSuggestions.filter((item) => item.id !== id);
+    if (serverSuggestions.length === before) {
+      res.status(404).json({ error: 'Suggestion not found.' });
+      return;
+    }
+
+    saveServerSuggestionsToDisk();
+    res.json({ deleted: true, id });
+  });
+
   const isProd =
     process.env.NODE_ENV === 'production' || process.env.npm_lifecycle_event === 'start';
 
@@ -419,11 +619,26 @@ async function startServer() {
         maxAge: '1h',
       })
     );
-    app.get('*', (_req: Request, res: Response) => {
+    app.get('*', (req: Request, res: Response) => {
       const indexFile = path.join(distDir, 'index.html');
       if (fs.existsSync(indexFile)) {
+        const baseUrl = resolvePublicBaseUrl(req);
+        let html = fs.readFileSync(indexFile, 'utf8');
+        if (baseUrl) {
+          const absoluteLogoUrl = `${baseUrl}/share-logo.jpg`;
+          html = html
+            .replace('property="og:url" content="/"', `property="og:url" content="${baseUrl}/"`)
+            .replace(
+              'property="og:image" content="/share-logo.jpg"',
+              `property="og:image" content="${absoluteLogoUrl}"`
+            )
+            .replace(
+              'name="twitter:image" content="/share-logo.jpg"',
+              `name="twitter:image" content="${absoluteLogoUrl}"`
+            );
+        }
         res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-        res.sendFile(indexFile);
+        res.type('text/html; charset=utf-8').send(html);
       } else {
         res.status(404).send('Build not found.');
       }

@@ -13,10 +13,12 @@ import {
   SongDraft,
   SongSpeed,
 } from '../types/song';
+import { SongSuggestion } from '../types/suggestion';
 
 interface SongEditorModalProps {
   open: boolean;
   editingSong: Song | null;
+  prefillSuggestion?: SongSuggestion | null;
   defaultCategory?: SongCategory;
   defaultRaga?: RagaGenre;
   defaultSpeed?: SongSpeed;
@@ -29,6 +31,7 @@ interface SongEditorModalProps {
 export function SongEditorModal({
   open,
   editingSong,
+  prefillSuggestion,
   defaultCategory,
   defaultRaga,
   defaultSpeed,
@@ -59,6 +62,12 @@ export function SongEditorModal({
       setRagaGenre(editingSong.ragaGenre);
       setSpeed(editingSong.speed || 'Medium');
       setHindiLyrics(editingSong.hindiLyrics);
+    } else if (prefillSuggestion) {
+      setTitle(prefillSuggestion.songName);
+      setCategory(prefillSuggestion.category || defaultCategory || 'Wedding Songs');
+      setRagaGenre(defaultRaga || 'Major');
+      setSpeed(defaultSpeed || 'Medium');
+      setHindiLyrics('');
     } else {
       setTitle('');
       setCategory(defaultCategory || 'Wedding Songs');
@@ -68,7 +77,7 @@ export function SongEditorModal({
     }
     setError(null);
     setHelperNotice(null);
-  }, [open, editingSong, defaultCategory, defaultRaga, defaultSpeed]);
+  }, [open, editingSong, prefillSuggestion, defaultCategory, defaultRaga, defaultSpeed]);
 
   useEffect(() => {
     if (!open) return;
@@ -196,6 +205,17 @@ export function SongEditorModal({
               className="rounded-xl border border-red-400/50 bg-red-500/15 px-4 py-3 text-sm font-medium text-red-200"
             >
               {error}
+            </div>
+          )}
+
+          {!editingSong && prefillSuggestion && (
+            <div className="rounded-xl border border-[#FBBF4A]/45 bg-[#21123D] px-4 py-3 text-xs sm:text-sm text-[#FDE6A8] space-y-1 font-devanagari">
+              <p className="font-bold text-[#FBBF4A]">
+                User Request · {prefillSuggestion.suggestedByName}
+              </p>
+              {prefillSuggestion.singerOrNote && (
+                <p className="text-[#E6DCF8] break-words">{prefillSuggestion.singerOrNote}</p>
+              )}
             </div>
           )}
 

@@ -3,10 +3,14 @@ import type { User } from 'firebase/auth';
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
   CheckSquare,
+  Clock,
   Download,
   Edit3,
+  MessageSquarePlus,
   Plus,
+  PlusCircle,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -32,6 +36,7 @@ import {
   PdfBundleId,
   PdfBundleSummary,
 } from '../types/pdfBundle';
+import { SongSuggestion, SuggestionStatus } from '../types/suggestion';
 
 interface VerifiedOrderRow {
   receiptId: string;
@@ -56,13 +61,14 @@ interface AdminOverviewResponse {
   bundles: PdfBundleSummary[];
 }
 
-type AdminTab = 'songs' | 'overview' | 'pdfs';
+type AdminTab = 'songs' | 'suggestions' | 'overview' | 'pdfs';
 
 interface AdminPanelModalProps {
   open: boolean;
   user: User | null;
   lang: AppLanguage;
   songs: Song[];
+  suggestions: SongSuggestion[];
   onClose: () => void;
   onAddSong: () => void;
   onEditSong: (song: Song) => void;
@@ -72,6 +78,9 @@ interface AdminPanelModalProps {
   onDeleteAllSongs: () => Promise<void>;
   onBulkUpdateSongs: (songIds: string[], patch: BulkSongPatch) => Promise<void>;
   onImportBackupSongs: (rawJson: string) => Promise<void>;
+  onAddFromSuggestion: (suggestion: SongSuggestion) => void;
+  onUpdateSuggestionStatus: (suggestion: SongSuggestion, status: SuggestionStatus) => Promise<void>;
+  onDeleteSuggestion: (suggestion: SongSuggestion) => Promise<void>;
   onNotify: (message: string, tone?: 'success' | 'error') => void;
 }
 
@@ -80,6 +89,7 @@ export function AdminPanelModal({
   user,
   lang,
   songs,
+  suggestions,
   onClose,
   onAddSong,
   onEditSong,
@@ -89,6 +99,9 @@ export function AdminPanelModal({
   onDeleteAllSongs,
   onBulkUpdateSongs,
   onImportBackupSongs,
+  onAddFromSuggestion,
+  onUpdateSuggestionStatus,
+  onDeleteSuggestion,
   onNotify,
 }: AdminPanelModalProps) {
   const isHi = lang === 'hi';
@@ -417,7 +430,7 @@ export function AdminPanelModal({
 
         {/* Interactive Tabs */}
         <div className="px-5 sm:px-6 pt-3.5 pb-3 border-b border-[#2D1F4D] shrink-0">
-          <div className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#0F0820] border border-[#2D1F4D]">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 rounded-xl bg-[#0F0820] border border-[#2D1F4D]">
             <button
               type="button"
               onClick={() => setActiveTab('songs')}
@@ -428,6 +441,19 @@ export function AdminPanelModal({
               }`}
             >
               {isHi ? `गाने मैनेज (${songs.length})` : `Manage Songs (${songs.length})`}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('suggestions')}
+              className={`min-h-[40px] px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors whitespace-nowrap cursor-pointer ${
+                activeTab === 'suggestions'
+                  ? 'bg-[#FBBF4A] text-[#170C2B]'
+                  : 'text-[#B8AACF] hover:text-white'
+              }`}
+            >
+              {isHi
+                ? `सुझाव (${suggestions.filter((s) => s.status === 'pending').length})`
+                : `Suggestions (${suggestions.filter((s) => s.status === 'pending').length})`}
             </button>
             <button
               type="button"
@@ -1059,6 +1085,117 @@ export function AdminPanelModal({
                   </div>
                 )}
               </div>
+            </div>
+          )}
+
+          {activeTab === 'suggestions' && (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs text-[#B8AACF] font-devanagari">
+                  {isHi
+                    ? 'यूज़र्स द्वारा भेजे गए गाने के सुझाव — किसी भी सुझाव पर "गाना जोड़ें" दबाकर तुरंत सॉन्गबुक में जोड़ें।'
+                    : 'Song requests submitted by users — tap "Add Song" on any request to pre-fill the song editor and add it.'}
+                </p>
+              </div>
+
+              {suggestions.length === 0 ? (
+                <div className="rounded-xl bg-[#110922] border border-[#2D1F4D] p-8 text-center space-y-2">
+                  <MessageSquarePlus className="w-7 h-7 text-[#FBBF4A] mx-auto opacity-80" />
+                  <p className="text-sm font-semibold text-white font-devanagari">
+                    {isHi ? 'अभी कोई गाना सुझाव नहीं आया है।' : 'No song suggestions yet.'}
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {suggestions.map((item) => {
+                    const isAdded = item.status === 'added';
+                    return (
+                      <div
+                        key={`${item.source}-${item.id}`}
+                        className="rounded-xl bg-[#110922] border border-[#2D1F4D] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-sm sm:text-base font-bold text-white font-devanagari break-words">
+                              {item.songName}
+                            </p>
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold ${
+                                isAdded
+                                  ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-400/30'
+                                  : 'bg-[#FBBF4A]/15 text-[#FBBF4A] border border-[#FBBF4A]/30'
+                              }`}
+                            >
+                              {isAdded ? (
+                                <CheckCircle2 className="w-3 h-3" />
+                              ) : (
+                                <Clock className="w-3 h-3" />
+                              )}
+                              {isAdded
+                                ? isHi
+                                  ? 'जोड़ा गया'
+                                  : 'Added'
+                                : isHi
+                                  ? 'लंबित'
+                                  : 'Pending'}
+                            </span>
+                          </div>
+                          <p className="text-xs text-[#C8BBE2] flex flex-wrap items-center gap-x-2 gap-y-0.5 font-devanagari">
+                            <span className="text-[#FF85B0] font-semibold">{item.category}</span>
+                            <span aria-hidden="true">·</span>
+                            <span>{item.suggestedByName}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-[#9B8DB8] tabular-nums">
+                              {new Date(item.createdAtMs).toLocaleDateString()}
+                            </span>
+                          </p>
+                          {item.singerOrNote && (
+                            <p className="text-xs text-[#DDD3F2] font-devanagari break-words">
+                              {item.singerOrNote}
+                            </p>
+                          )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => onAddFromSuggestion(item)}
+                            className="inline-flex items-center gap-1.5 min-h-[38px] px-3 py-1.5 rounded-xl bg-[#FBBF4A] hover:bg-[#F3B034] text-[#170C2B] text-xs font-bold transition-colors whitespace-nowrap cursor-pointer font-devanagari"
+                          >
+                            <PlusCircle className="w-3.5 h-3.5 shrink-0" />
+                            {isHi ? 'गाना जोड़ें' : 'Add Song'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              void onUpdateSuggestionStatus(item, isAdded ? 'pending' : 'added')
+                            }
+                            className="inline-flex items-center gap-1 min-h-[38px] px-3 py-1.5 rounded-xl border border-[#3E2C66] bg-[#160D2B] text-xs font-semibold text-[#D5C9EB] hover:text-white transition-colors whitespace-nowrap cursor-pointer font-devanagari"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                            {isAdded
+                              ? isHi
+                                ? 'लंबित करें'
+                                : 'Reopen'
+                              : isHi
+                                ? 'पूर्ण मानें'
+                                : 'Mark Added'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void onDeleteSuggestion(item)}
+                            aria-label={isHi ? 'हटाएं' : 'Delete'}
+                            title={isHi ? 'हटाएं' : 'Delete'}
+                            className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-xl border border-[#3E2C66] bg-[#160D2B] text-[#A89AC4] hover:text-red-400 hover:border-red-400/50 transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 

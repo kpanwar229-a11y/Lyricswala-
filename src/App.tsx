@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { ChevronDown, FileText, LogOut, Search, ShieldCheck, X } from 'lucide-react';
+import {
+  ChevronDown,
+  FileText,
+  LogOut,
+  MessageSquarePlus,
+  Search,
+  Share2,
+  ShieldCheck,
+  SlidersHorizontal,
+  X,
+} from 'lucide-react';
 import { auth, googleProvider } from './lib/firebase';
 import {
   BulkSongPatch,
@@ -27,6 +37,13 @@ import {
   syncUnsyncedLocalSongsToCloud,
   updateCloudSong,
 } from './lib/songStorage';
+import {
+  deleteSongSuggestion,
+  fetchServerSuggestions,
+  submitSongSuggestion,
+  subscribeFirestoreSuggestions,
+  updateSongSuggestionStatus,
+} from './lib/suggestionStorage';
 import { AppLanguage, loadSavedLanguage, saveLanguage, TRANSLATIONS } from './lib/i18n';
 import {
   RAGA_GENRES,
@@ -38,6 +55,7 @@ import {
   SongDraft,
   SongSpeed,
 } from './types/song';
+import { SongSuggestion, SongSuggestionDraft, SuggestionStatus } from './types/suggestion';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { SongCard } from './components/SongCard';
 import { SongDetailModal } from './components/SongDetailModal';
@@ -47,6 +65,8 @@ import { Toast, ToastState } from './components/Toast';
 import { InfoPageId, InfoPageModal } from './components/InfoPageModal';
 import { PaidPdfStoreSection } from './components/PaidPdfStoreSection';
 import { SpecialRhythmSection } from './components/SpecialRhythmSection';
+import { SongSuggestionSection } from './components/SongSuggestionSection';
+import { ShareWebsiteSection } from './components/ShareWebsiteSection';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { AuthGateScreen } from './components/AuthGateScreen';
 import { ShowPlaylistPicker } from './components/ShowPlaylistPicker';
@@ -187,6 +207,7 @@ function MySongsLyricsApp() {
   );
   const [selectedRaga, setSelectedRagaState] = useState<RagaGenre>(() => loadSavedRaga());
   const [selectedSpeed, setSelectedSpeedState] = useState<SongSpeed>(() => loadSavedSpeed());
+  const [advanceQuery, setAdvanceQuery] = useState('');
   const [googleSearchText, setGoogleSearchText] = useState('');
   const googleInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -208,6 +229,10 @@ function MySongsLyricsApp() {
   const [readerSongId, setReaderSongId] = useState<string | null>(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingSong, setEditingSong] = useState<Song | null>(null);
+  const [prefillSuggestion, setPrefillSuggestion] = useState<SongSuggestion | null>(null);
+  const [firestoreSuggestions, setFirestoreSuggestions] = useState<SongSuggestion[]>([]);
+  const [serverSuggestions, setServerSuggestions] = useState<SongSuggestion[]>([]);
+  const [submittingSuggestion, setSubmittingSuggestion] = useState(false);
   const [adminPanelOpen, setAdminPanelOpen] = useState(false);
   const [activeInfoPage, setActiveInfoPage] = useState<InfoPageId | null>(() =>
     getInfoPageFromHash()
@@ -660,16 +685,26 @@ function MySongsLyricsApp() {
     return counts;
   }, [ragaSongs]);
 
-  // Strict speed separation inside each raga: Fast, Slow, and Medium are never mixed
+  const ADVANCE_SPEED_ORDER: readonly SongSpeed[] = ['Slow', 'Medium', 'Fast'];
+
+  // Strict speed separation inside each raga: Slow, Medium, and Fast are never mixed
   const visibleSongs = useMemo(() => {
-    return ragaSongs.filter((song) => (song.speed || 'Medium') === selectedSpeed);
-  }, [ragaSongs, selectedSpeed]);
+    const bySpeed = ragaSongs.filter((song) => (song.speed || 'Medium') === selectedSpeed);
+    const q = advanceQuery.trim().toLowerCase();
+    if (!q) return bySpeed;
+    return bySpeed.filter(
+      (song) =>
+        song.title.toLowerCase().includes(q) ||
+        song.singer.toLowerCase().includes(q) ||
+        song.hindiLyrics.toLowerCase().includes(q)
+    );
+  }, [ragaSongs, selectedSpeed, advanceQuery]);
 
   // Populated Raga + Speed buckets in the currently selected category (used for auto-jump on cloud load & quick-jump buttons)
   const populatedBucketsInCategory = useMemo(() => {
     const buckets: { raga: RagaGenre; speed: SongSpeed; count: number }[] = [];
     for (const rg of RAGA_GENRES) {
-      for (const sp of SONG_SPEEDS) {
+      for (const sp of ADVANCE_SPEED_ORDER) {
         const count = categorySongs.filter(
           (s) => s.ragaGenre === rg && (s.speed || 'Medium') === sp
         ).length;
@@ -681,7 +716,7 @@ function MySongsLyricsApp() {
     return buckets;
   }, [categorySongs]);
 
-  // When cloud songs finish loading (or change), automatically open the first populated Raga + Speed tab if the current one is empty
+  // When cloud songs finish loading (or change), automatically open the first populated Raga + Speed bucket if the current one is empty
   const prevCloudSigRef = useRef<string>('');
   useEffect(() => {
     const cloudSig = `${cloudSongs.length}:${cloudSongs.map((s) => s.id).join(',')}`;
@@ -704,23 +739,24 @@ function MySongsLyricsApp() {
     setSelectedSpeed,
   ]);
 
-  const handleSelectRagaWithAutoSpeed = useCallback(
+  const handleAdvanceGenreChange = useCallback(
     (nextRaga: RagaGenre) => {
-      setSelectedRaga(nextRaga);
-      const matchingInRaga = categorySongs.filter((s) => s.ragaGenre === nextRaga);
-      const hasCurrentSpeed = matchingInRaga.some(
-        (s) => (s.speed || 'Medium') === selectedSpeed
-      );
-      if (!hasCurrentSpeed) {
-        const firstPopulatedSpeed = SONG_SPEEDS.find((sp) =>
-          matchingInRaga.some((s) => (s.speed || 'Medium') === sp)
-        );
-        if (firstPopulatedSpeed) {
-          setSelectedSpeed(firstPopulatedSpeed);
-        }
+      if (!selectedCategory) {
+        setSelectedCategory('ALL');
       }
+      setSelectedRaga(nextRaga);
     },
-    [categorySongs, selectedSpeed, setSelectedRaga, setSelectedSpeed]
+    [selectedCategory, setSelectedCategory, setSelectedRaga]
+  );
+
+  const handleAdvanceSpeedChange = useCallback(
+    (nextSpeed: SongSpeed) => {
+      if (!selectedCategory) {
+        setSelectedCategory('ALL');
+      }
+      setSelectedSpeed(nextSpeed);
+    },
+    [selectedCategory, setSelectedCategory, setSelectedSpeed]
   );
 
   const autoSelectPopulatedRagaAndSpeed = useCallback(
@@ -901,9 +937,143 @@ function MySongsLyricsApp() {
       setSelectedCategory(clean.category);
       setSelectedRaga(clean.ragaGenre);
       setSelectedSpeed(clean.speed);
+
+      if (!editingSong && prefillSuggestion && user) {
+        const fulfilled = prefillSuggestion;
+        setPrefillSuggestion(null);
+        void handleAdminUpdateSuggestionStatus(fulfilled, 'added', true);
+      }
       return true;
     } finally {
       setSaving(false);
+    }
+  };
+
+  // Subscribe to Firestore + Server-backed Song Suggestions for the signed-in user (or all for Admin)
+  useEffect(() => {
+    if (!authReady || !user) {
+      setFirestoreSuggestions([]);
+      setServerSuggestions([]);
+      return;
+    }
+
+    let cancelled = false;
+    void fetchServerSuggestions(user).then((items) => {
+      if (!cancelled) setServerSuggestions(items);
+    });
+
+    const unsubscribe = subscribeFirestoreSuggestions(
+      user.uid,
+      isAdmin,
+      (items) => {
+        if (!cancelled) setFirestoreSuggestions(items);
+      },
+      () => {
+        if (!cancelled) setFirestoreSuggestions([]);
+      }
+    );
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [authReady, user, isAdmin]);
+
+  const allSuggestions = useMemo(() => {
+    const merged = [...firestoreSuggestions, ...serverSuggestions];
+    merged.sort((a, b) => b.createdAtMs - a.createdAtMs);
+    return merged;
+  }, [firestoreSuggestions, serverSuggestions]);
+
+  const pendingSuggestionsCount = useMemo(
+    () => allSuggestions.filter((s) => s.status === 'pending').length,
+    [allSuggestions]
+  );
+
+  const handleSubmitSuggestion = async (draft: SongSuggestionDraft): Promise<boolean> => {
+    if (!user) return false;
+    setSubmittingSuggestion(true);
+    try {
+      const created = await submitSongSuggestion(user, draft);
+      if (created.source === 'server') {
+        setServerSuggestions((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
+      }
+      showToast(
+        lang === 'hi'
+          ? 'आपका गाना सुझाव एडमिन को भेज दिया गया है!'
+          : 'Your song suggestion has been sent to the admin!'
+      );
+      return true;
+    } catch {
+      showToast(
+        lang === 'hi'
+          ? 'सुझाव नहीं भेजा जा सका। कृपया फिर प्रयास करें।'
+          : 'Could not send suggestion. Please try again.',
+        'error'
+      );
+      return false;
+    } finally {
+      setSubmittingSuggestion(false);
+    }
+  };
+
+  const handleAdminAddFromSuggestion = (suggestion: SongSuggestion) => {
+    if (!isAdmin) return;
+    setAdminPanelOpen(false);
+    setEditingSong(null);
+    setPrefillSuggestion(suggestion);
+    setEditorOpen(true);
+  };
+
+  const handleAdminUpdateSuggestionStatus = async (
+    suggestion: SongSuggestion,
+    status: SuggestionStatus,
+    silent = false
+  ): Promise<void> => {
+    if (!user || !isAdmin) return;
+    try {
+      await updateSongSuggestionStatus(user, suggestion, status);
+      if (suggestion.source === 'server') {
+        setServerSuggestions((prev) =>
+          prev.map((item) =>
+            item.id === suggestion.id ? { ...item, status, updatedAtMs: Date.now() } : item
+          )
+        );
+      }
+      if (!silent) {
+        showToast(
+          status === 'added'
+            ? lang === 'hi'
+              ? 'सुझाव को "जोड़ा गया" मार्क कर दिया गया।'
+              : 'Suggestion marked as Added.'
+            : lang === 'hi'
+              ? 'सुझाव फिर से लंबित कर दिया गया।'
+              : 'Suggestion reopened as Pending.'
+        );
+      }
+    } catch {
+      if (!silent) {
+        showToast(
+          lang === 'hi' ? 'सुझाव अपडेट नहीं हो सका।' : 'Could not update suggestion.',
+          'error'
+        );
+      }
+    }
+  };
+
+  const handleAdminDeleteSuggestion = async (suggestion: SongSuggestion): Promise<void> => {
+    if (!user || !isAdmin) return;
+    try {
+      await deleteSongSuggestion(user, suggestion);
+      if (suggestion.source === 'server') {
+        setServerSuggestions((prev) => prev.filter((item) => item.id !== suggestion.id));
+      }
+      showToast(lang === 'hi' ? 'सुझाव हटा दिया गया।' : 'Suggestion deleted.');
+    } catch {
+      showToast(
+        lang === 'hi' ? 'सुझाव हटाया नहीं जा सका।' : 'Could not delete suggestion.',
+        'error'
+      );
     }
   };
 
@@ -1186,6 +1356,11 @@ function MySongsLyricsApp() {
                 >
                   <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
                   {t.adminPanelBtn}
+                  {pendingSuggestionsCount > 0 && (
+                    <span className="ml-0.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-[#FF3B7F] text-white text-[10px] font-extrabold tabular-nums">
+                      {pendingSuggestionsCount}
+                    </span>
+                  )}
                 </button>
               )}
 
@@ -1263,44 +1438,329 @@ function MySongsLyricsApp() {
             <FileText className="w-4 h-4 shrink-0" />
             {lang === 'hi' ? 'पीडीएफ सॉन्गबुक्स · ₹49' : 'PDF Songbooks · ₹49'}
           </a>
+          <a
+            href="#song-suggestion-box"
+            className="inline-flex items-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border border-[#3E2A66] bg-[#1C1034]/80 hover:border-[#FF3B7F] hover:bg-[#241543] text-[#E9E1F7] text-sm sm:text-base font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <MessageSquarePlus className="w-4 h-4 text-[#FF85B0] shrink-0" />
+            {lang === 'hi' ? 'गाना सुझाएं' : 'Suggest Song'}
+            {isAdmin && pendingSuggestionsCount > 0 && (
+              <span className="inline-flex items-center justify-center min-w-[20px] h-[20px] px-1.5 rounded-full bg-[#FF3B7F] text-white text-[11px] font-bold tabular-nums">
+                {pendingSuggestionsCount}
+              </span>
+            )}
+          </a>
+          <a
+            href="#share-website"
+            className="inline-flex items-center gap-2 min-h-[48px] px-4 py-2.5 rounded-xl border border-[#3E2A66] bg-[#1C1034]/80 hover:border-[#25D366] hover:bg-[#241543] text-[#E9E1F7] text-sm sm:text-base font-semibold transition-colors whitespace-nowrap shrink-0"
+          >
+            <Share2 className="w-4 h-4 text-[#25D366] shrink-0" />
+            {lang === 'hi' ? 'शेयर करें' : 'Share'}
+          </a>
         </section>
 
-        {/* H2 Songs category Selector */}
-        <section aria-label="Filter songs by category" className="space-y-3.5 mb-7">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-display text-lg font-bold text-[#FBBF4A]">
-              <label htmlFor="songs-category-select">{t.songsCategoryLabel}</label>
-            </h2>
+        {/* Advance Song Search: Category, Genre (Major / Minor / Sarang), Speed (Slow / Medium / Fast) */}
+        <section
+          aria-label={lang === 'hi' ? 'एडवांस गाना खोजें' : 'Advance Song Search'}
+          className="mb-7 rounded-2xl border border-[#3B2B61] bg-[#160D2B]/90 p-4 sm:p-5 space-y-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal className="w-4 h-4 text-[#FBBF4A] shrink-0" />
+              <h2 className="font-display text-base sm:text-lg font-bold text-[#FBBF4A] font-devanagari">
+                {lang === 'hi' ? 'एडवांस गाना खोजें' : 'Advance Song Search'}
+              </h2>
+            </div>
+
             {shouldShowSongs && (
-              <span className="text-xs font-medium text-[#B8AACF] tabular-nums">
-                {t.songCountLabel(categorySongs.length)}
-              </span>
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-[#D5C9EB] tabular-nums font-devanagari">
+                  {t.ragaGenres[selectedRaga]} · {t.speeds[selectedSpeed]} ·{' '}
+                  <span className="text-[#FBBF4A]">{t.songCountLabel(visibleSongs.length)}</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategory('');
+                    setAdvanceQuery('');
+                  }}
+                  className="text-xs font-semibold text-[#B8AACF] hover:text-white underline underline-offset-4 cursor-pointer font-devanagari"
+                >
+                  {lang === 'hi' ? 'रीसेट' : 'Reset'}
+                </button>
+              </div>
             )}
           </div>
 
-          <div className="relative">
-            <select
-              id="songs-category-select"
-              value={selectedCategory}
-              onChange={(e) =>
-                handleSelectCategoryWithAutoRaga(e.target.value as CategorySelection)
-              }
-              className="w-full appearance-none min-h-[52px] pl-4 pr-11 py-3 rounded-xl border border-[#3B2B61] bg-[#130C24]/90 text-base font-semibold text-white focus:outline-none focus:border-[#FBBF4A] transition-colors cursor-pointer"
-            >
-              <option value="" className="bg-[#160D2B] text-white">
-                {t.selectCategoryPlaceholder}
-              </option>
-              <option value="ALL" className="bg-[#160D2B] text-white">
-                {t.optionAllSongs} ({songs.length})
-              </option>
-              {SONG_CATEGORIES.map((cat) => (
-                <option key={cat} value={cat} className="bg-[#160D2B] text-white">
-                  {t.categories[cat]} ({categoryCounts[cat] || 0})
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="w-5 h-5 text-[#B8AACF] absolute right-4 top-1/2 -translate-y-1/2 pointer-events-none" />
+          {/* 3 Drop-down Lists: Songs Category, Genre (Major / Minor / Sarang), Speed (Slow / Medium / Fast) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            {/* 1. Songs Category Dropdown */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="songs-category-select"
+                className="block text-xs font-bold text-[#FBBF4A] uppercase tracking-wide font-devanagari"
+              >
+                {t.songsCategoryLabel}
+              </label>
+              <div className="relative">
+                <select
+                  id="songs-category-select"
+                  value={selectedCategory}
+                  onChange={(e) =>
+                    handleSelectCategoryWithAutoRaga(e.target.value as CategorySelection)
+                  }
+                  className="w-full appearance-none min-h-[48px] pl-3.5 pr-10 py-2.5 rounded-xl border border-[#3B2B61] bg-[#0F0820] text-sm sm:text-base font-semibold text-white focus:outline-none focus:border-[#FBBF4A] transition-colors cursor-pointer font-devanagari"
+                >
+                  <option value="" className="bg-[#160D2B] text-white">
+                    {t.selectCategoryPlaceholder}
+                  </option>
+                  <option value="ALL" className="bg-[#160D2B] text-white">
+                    {t.optionAllSongs} ({songs.length})
+                  </option>
+                  {SONG_CATEGORIES.map((cat) => (
+                    <option key={cat} value={cat} className="bg-[#160D2B] text-white">
+                      {t.categories[cat]} ({categoryCounts[cat] || 0})
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-4 h-4 text-[#B8AACF] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* 2. Genre Dropdown (Major, Minor, Sarang) */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="advance-genre-select"
+                className="block text-xs font-bold text-[#FF85B0] uppercase tracking-wide font-devanagari"
+              >
+                {lang === 'hi' ? 'जॉनर (मेजर / माइनर / सारंग)' : 'Genre (Major, Minor, Sarang)'}
+              </label>
+              <div className="relative">
+                <select
+                  id="advance-genre-select"
+                  value={selectedRaga}
+                  onChange={(e) => handleAdvanceGenreChange(e.target.value as RagaGenre)}
+                  className="w-full appearance-none min-h-[48px] pl-3.5 pr-10 py-2.5 rounded-xl border border-[#3B2B61] bg-[#0F0820] text-sm sm:text-base font-semibold text-white focus:outline-none focus:border-[#FBBF4A] transition-colors cursor-pointer font-devanagari"
+                >
+                  {RAGA_GENRES.map((rg) => (
+                    <option key={rg} value={rg} className="bg-[#160D2B] text-white">
+                      {t.ragaGenres[rg]}
+                      {shouldShowSongs ? ` (${ragaCounts[rg]})` : ''}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-4 h-4 text-[#B8AACF] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
+
+            {/* 3. Speed Dropdown (Slow, Medium, Fast) */}
+            <div className="space-y-1.5">
+              <label
+                htmlFor="advance-speed-select"
+                className="block text-xs font-bold text-[#FBBF4A] uppercase tracking-wide font-devanagari"
+              >
+                {lang === 'hi' ? 'स्पीड (धीमा / मध्यम / तेज़)' : 'Speed (Slow, Medium, Fast)'}
+              </label>
+              <div className="relative">
+                <select
+                  id="advance-speed-select"
+                  value={selectedSpeed}
+                  onChange={(e) => handleAdvanceSpeedChange(e.target.value as SongSpeed)}
+                  className="w-full appearance-none min-h-[48px] pl-3.5 pr-10 py-2.5 rounded-xl border border-[#3B2B61] bg-[#0F0820] text-sm sm:text-base font-semibold text-white focus:outline-none focus:border-[#FBBF4A] transition-colors cursor-pointer font-devanagari"
+                >
+                  {ADVANCE_SPEED_ORDER.map((sp) => (
+                    <option key={sp} value={sp} className="bg-[#160D2B] text-white">
+                      {t.speeds[sp]}
+                      {shouldShowSongs ? ` (${speedCounts[sp]})` : ''}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="w-4 h-4 text-[#B8AACF] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+            </div>
           </div>
+
+          {/* Optional Quick Song Name Filter inside Selected Category + Genre + Speed */}
+          {shouldShowSongs && (
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#9B8DB8] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="search"
+                value={advanceQuery}
+                onChange={(e) => setAdvanceQuery(e.target.value)}
+                placeholder={
+                  lang === 'hi'
+                    ? 'इस लिस्ट में गाने के नाम से तुरंत फ़िल्टर करें (वैकल्पिक)...'
+                    : 'Filter songs in this list by song name (optional)...'
+                }
+                className="w-full min-h-[44px] pl-10 pr-10 py-2 rounded-xl border border-[#322154] bg-[#0F0820]/90 text-sm text-white placeholder:text-[#8E7FB0] focus:outline-none focus:border-[#FBBF4A] transition-colors font-devanagari"
+              />
+              {advanceQuery && (
+                <button
+                  type="button"
+                  onClick={() => setAdvanceQuery('')}
+                  aria-label={t.clearSearch}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-[#B8AACF] hover:text-white hover:bg-white/10"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Songs Results Area (Directly below Advance Song Search) */}
+        <section id="songs-list-section" aria-label="Songs list" className="mb-8">
+          {!shouldShowSongs ? (
+            <div className="pt-1 space-y-4">
+              <div className="space-y-2.5">
+                <p className="text-base sm:text-lg text-[#9B8DB8] font-devanagari">
+                  {t.selectCategoryHint}
+                </p>
+                <div className="flex flex-wrap items-center gap-4 text-sm font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCategoryWithAutoRaga('ALL')}
+                    className="min-h-[40px] text-[#FBBF4A] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
+                  >
+                    {t.showAllQuickLink} ({songs.length})
+                  </button>
+                  <span aria-hidden="true" className="text-[#59477D]">
+                    ·
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSelectCategoryWithAutoRaga('My show playlist')}
+                    className="min-h-[40px] text-[#FF6DA0] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
+                  >
+                    {t.categories['My show playlist']} ({showPlaylistSongs.length})
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : selectedCategory === 'My show playlist' && showPlaylistSongs.length === 0 ? (
+            <ShowPlaylistPicker
+              lang={lang}
+              t={t}
+              allSongs={songs}
+              selectedSongIds={effectiveShowPlaylistSet}
+              open={true}
+              onToggleOpen={() => setShowPlaylistPickerOpen((prev) => !prev)}
+              onToggleSong={handleToggleShowPlaylistSong}
+              onDone={() => {
+                setShowPlaylistPickerOpen(false);
+                autoSelectPopulatedRagaAndSpeed(showPlaylistSongs);
+              }}
+            />
+          ) : (
+            <div className="space-y-4">
+              {/* Interactive Song Picker when My show playlist is selected */}
+              {selectedCategory === 'My show playlist' && (
+                <ShowPlaylistPicker
+                  lang={lang}
+                  t={t}
+                  allSongs={songs}
+                  selectedSongIds={effectiveShowPlaylistSet}
+                  open={showPlaylistPickerOpen}
+                  onToggleOpen={() => setShowPlaylistPickerOpen((prev) => !prev)}
+                  onToggleSong={handleToggleShowPlaylistSong}
+                  onDone={() => {
+                    setShowPlaylistPickerOpen(false);
+                    autoSelectPopulatedRagaAndSpeed(showPlaylistSongs);
+                  }}
+                />
+              )}
+
+              {Boolean(uid) && loadingCloud ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {[1, 2, 3].map((item) => (
+                    <div
+                      key={item}
+                      className="bg-[#160D2B] border border-[#322154] rounded-2xl p-5 space-y-3 animate-pulse"
+                    >
+                      <div className="h-5 w-2/3 bg-[#2B1B4C] rounded-lg" />
+                      <div className="h-3.5 w-1/2 bg-[#231540] rounded-lg" />
+                      <div className="h-10 w-full bg-[#1C1134] rounded-lg" />
+                    </div>
+                  ))}
+                </div>
+              ) : visibleSongs.length === 0 ? (
+                <div className="bg-[#160D2B]/80 border border-[#322154] rounded-2xl p-7 text-center">
+                  <h2 className="font-display text-lg font-bold text-white font-devanagari">
+                    {advanceQuery.trim()
+                      ? lang === 'hi'
+                        ? `"${advanceQuery.trim()}" से कोई गाना नहीं मिला`
+                        : `No songs matched "${advanceQuery.trim()}"`
+                      : lang === 'hi'
+                        ? `इस कैटेगरी में अभी कोई ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} गाना नहीं है`
+                        : `No ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} songs in this category yet`}
+                  </h2>
+                  {!advanceQuery.trim() && populatedBucketsInCategory.length > 0 ? (
+                    <div className="mt-3 space-y-2.5">
+                      <p className="text-sm text-[#D6CBEB] font-devanagari">
+                        {lang === 'hi'
+                          ? 'इस कैटेगरी के गाने नीचे दिए गए जॉनर / स्पीड में मौजूद हैं:'
+                          : 'Songs in this category are available under:'}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        {populatedBucketsInCategory.map((bucket) => (
+                          <button
+                            key={`${bucket.raga}-${bucket.speed}`}
+                            type="button"
+                            onClick={() => {
+                              setSelectedRaga(bucket.raga);
+                              setSelectedSpeed(bucket.speed);
+                            }}
+                            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FBBF4A] hover:bg-[#F3B034] text-[#170C2B] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            {t.ragaGenres[bucket.raga]} · {t.speeds[bucket.speed]} ({bucket.count})
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="mt-1 text-sm text-[#B4A6D1] font-devanagari">
+                      {advanceQuery.trim()
+                        ? lang === 'hi'
+                          ? 'फ़िल्टर साफ़ करें या दूसरी कैटेगरी / जॉनर / स्पीड चुनें।'
+                          : 'Clear the filter or choose another Category, Genre, or Speed.'
+                        : isAdmin
+                          ? t.emptyCategoryDesc
+                          : lang === 'hi'
+                            ? 'जल्द ही नए गाने जोड़े जाएंगे।'
+                            : 'New songs will be added here soon.'}
+                    </p>
+                  )}
+                  {isAdmin && (
+                    <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+                      <button
+                        type="button"
+                        onClick={handleOpenAddModal}
+                        className="min-h-[44px] px-5 py-2 rounded-xl bg-[#FF3B7F] hover:bg-[#E62E6E] text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
+                      >
+                        {t.newSongBtn}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {visibleSongs.map((song) => (
+                    <SongCard
+                      key={song.id}
+                      song={song}
+                      t={t}
+                      canEdit={isAdmin}
+                      canDelete={isAdmin}
+                      onOpen={(s) => setReaderSongId(s.id)}
+                      onEdit={handleOpenEditModal}
+                      onDelete={handleRequestDelete}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </section>
 
         {/* Search by Google Lyrics Bar */}
@@ -1384,225 +1844,6 @@ function MySongsLyricsApp() {
           </form>
         </section>
 
-        {/* Songs Results Area */}
-        <section id="songs-list-section" aria-label="Songs list">
-          {!shouldShowSongs ? (
-            <div className="pt-2 space-y-6">
-              <div className="space-y-3">
-                <p className="text-base sm:text-lg text-[#9B8DB8]">{t.selectCategoryHint}</p>
-                <div className="flex flex-wrap items-center gap-4 text-sm font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => handleSelectCategoryWithAutoRaga('ALL')}
-                    className="min-h-[40px] text-[#FBBF4A] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
-                  >
-                    {t.showAllQuickLink} ({songs.length})
-                  </button>
-                  <span aria-hidden="true" className="text-[#59477D]">
-                    ·
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => handleSelectCategoryWithAutoRaga('My show playlist')}
-                    className="min-h-[40px] text-[#FF6DA0] hover:underline underline-offset-4 whitespace-nowrap cursor-pointer"
-                  >
-                    {t.categories['My show playlist']} ({showPlaylistSongs.length})
-                  </button>
-                </div>
-              </div>
-            </div>
-          ) : selectedCategory === 'My show playlist' && showPlaylistSongs.length === 0 ? (
-            <ShowPlaylistPicker
-              lang={lang}
-              t={t}
-              allSongs={songs}
-              selectedSongIds={effectiveShowPlaylistSet}
-              open={true}
-              onToggleOpen={() => setShowPlaylistPickerOpen((prev) => !prev)}
-              onToggleSong={handleToggleShowPlaylistSong}
-              onDone={() => {
-                setShowPlaylistPickerOpen(false);
-                autoSelectPopulatedRagaAndSpeed(showPlaylistSongs);
-              }}
-            />
-          ) : (
-            <div className="space-y-4">
-              {/* Interactive Song Picker when My show playlist is selected */}
-              {selectedCategory === 'My show playlist' && (
-                <ShowPlaylistPicker
-                  lang={lang}
-                  t={t}
-                  allSongs={songs}
-                  selectedSongIds={effectiveShowPlaylistSet}
-                  open={showPlaylistPickerOpen}
-                  onToggleOpen={() => setShowPlaylistPickerOpen((prev) => !prev)}
-                  onToggleSong={handleToggleShowPlaylistSong}
-                  onDone={() => {
-                    setShowPlaylistPickerOpen(false);
-                    autoSelectPopulatedRagaAndSpeed(showPlaylistSongs);
-                  }}
-                />
-              )}
-
-              {/* Strict Raga / Genre Tabs: Major, Minor, and Sarang Lists Always Separate */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display text-sm font-bold text-[#FBBF4A]">
-                    {t.fieldRagaGenre}
-                  </h3>
-                  <span className="text-xs font-medium text-[#B8AACF] tabular-nums">
-                    {t.ragaGenres[selectedRaga]} · {t.songCountLabel(ragaSongs.length)}
-                  </span>
-                </div>
-                <div
-                  role="tablist"
-                  aria-label={t.fieldRagaGenre}
-                  className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#120A24] border border-[#322154]"
-                >
-                  {RAGA_GENRES.map((rg) => {
-                    const active = selectedRaga === rg;
-                    return (
-                      <button
-                        key={rg}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => handleSelectRagaWithAutoSpeed(rg)}
-                        className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
-                          active
-                            ? 'bg-[#FBBF4A] text-[#170C2B]'
-                            : 'text-[#C8BBE2] hover:text-white hover:bg-white/5'
-                        }`}
-                      >
-                        {t.ragaGenres[rg]} ({ragaCounts[rg]})
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Strict Speed Tabs inside Selected Raga: Fast, Slow, and Medium Lists Always Separate */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="font-display text-sm font-bold text-[#FF85B0]">
-                    {t.fieldSpeed}
-                  </h3>
-                  <span className="text-xs font-medium text-[#B8AACF] tabular-nums">
-                    {t.ragaGenres[selectedRaga]} · {t.speeds[selectedSpeed]} ·{' '}
-                    {t.songCountLabel(visibleSongs.length)}
-                  </span>
-                </div>
-                <div
-                  role="tablist"
-                  aria-label={t.fieldSpeed}
-                  className="grid grid-cols-3 gap-1.5 p-1 rounded-xl bg-[#120A24] border border-[#322154]"
-                >
-                  {SONG_SPEEDS.map((sp) => {
-                    const active = selectedSpeed === sp;
-                    return (
-                      <button
-                        key={sp}
-                        type="button"
-                        role="tab"
-                        aria-selected={active}
-                        onClick={() => setSelectedSpeed(sp)}
-                        className={`min-h-[44px] px-2.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap tabular-nums cursor-pointer ${
-                          active
-                            ? 'bg-[#FF3B7F] text-white'
-                            : 'text-[#C8BBE2] hover:text-white hover:bg-white/5'
-                        }`}
-                      >
-                        {t.speeds[sp]} ({speedCounts[sp]})
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {Boolean(uid) && loadingCloud ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {[1, 2, 3].map((item) => (
-                    <div
-                      key={item}
-                      className="bg-[#160D2B] border border-[#322154] rounded-2xl p-5 space-y-3 animate-pulse"
-                    >
-                      <div className="h-5 w-2/3 bg-[#2B1B4C] rounded-lg" />
-                      <div className="h-3.5 w-1/2 bg-[#231540] rounded-lg" />
-                      <div className="h-10 w-full bg-[#1C1134] rounded-lg" />
-                    </div>
-                  ))}
-                </div>
-              ) : visibleSongs.length === 0 ? (
-                <div className="bg-[#160D2B]/80 border border-[#322154] rounded-2xl p-7 text-center">
-                  <h2 className="font-display text-lg font-bold text-white">
-                    {lang === 'hi'
-                      ? `इस कैटेगरी में अभी कोई ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} गाना नहीं है`
-                      : `No ${t.ragaGenres[selectedRaga]} · ${t.speeds[selectedSpeed]} songs in this category yet`}
-                  </h2>
-                  {populatedBucketsInCategory.length > 0 ? (
-                    <div className="mt-3 space-y-2.5">
-                      <p className="text-sm text-[#D6CBEB]">
-                        {lang === 'hi'
-                          ? 'इस कैटेगरी के गाने नीचे दिए गए राग / स्पीड में मौजूद हैं:'
-                          : 'Songs in this category are available under:'}
-                      </p>
-                      <div className="flex flex-wrap items-center justify-center gap-2">
-                        {populatedBucketsInCategory.map((bucket) => (
-                          <button
-                            key={`${bucket.raga}-${bucket.speed}`}
-                            type="button"
-                            onClick={() => {
-                              setSelectedRaga(bucket.raga);
-                              setSelectedSpeed(bucket.speed);
-                            }}
-                            className="min-h-[42px] px-4 py-2 rounded-xl bg-[#FBBF4A] hover:bg-[#F3B034] text-[#170C2B] text-xs sm:text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
-                          >
-                            {t.ragaGenres[bucket.raga]} · {t.speeds[bucket.speed]} ({bucket.count})
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <p className="mt-1 text-sm text-[#B4A6D1]">
-                      {isAdmin
-                        ? t.emptyCategoryDesc
-                        : lang === 'hi'
-                          ? 'जल्द ही नए गाने जोड़े जाएंगे।'
-                          : 'New songs will be added here soon.'}
-                    </p>
-                  )}
-                  {isAdmin && (
-                    <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
-                      <button
-                        type="button"
-                        onClick={handleOpenAddModal}
-                        className="min-h-[44px] px-5 py-2 rounded-xl bg-[#FF3B7F] hover:bg-[#E62E6E] text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
-                      >
-                        {t.newSongBtn}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                  {visibleSongs.map((song) => (
-                    <SongCard
-                      key={song.id}
-                      song={song}
-                      t={t}
-                      canEdit={isAdmin}
-                      canDelete={isAdmin}
-                      onOpen={(s) => setReaderSongId(s.id)}
-                      onEdit={handleOpenEditModal}
-                      onDelete={handleRequestDelete}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </section>
-
         {/* Paid ₹49 Category-Wise HD PDF Songbooks Store */}
         <PaidPdfStoreSection
           lang={lang}
@@ -1625,6 +1866,22 @@ function MySongsLyricsApp() {
           onGoogleSignIn={() => void handleGoogleSignIn()}
           onSaveRhythmList={handleSaveRhythmList}
         />
+
+        {/* User Song Suggestion Box & Inline Admin Inbox */}
+        <SongSuggestionSection
+          lang={lang}
+          t={t}
+          isAdmin={isAdmin}
+          suggestions={allSuggestions}
+          submitting={submittingSuggestion}
+          onSubmitSuggestion={handleSubmitSuggestion}
+          onAdminAddFromSuggestion={handleAdminAddFromSuggestion}
+          onAdminUpdateStatus={handleAdminUpdateSuggestionStatus}
+          onAdminDeleteSuggestion={handleAdminDeleteSuggestion}
+        />
+
+        {/* Share Website with Friends (WhatsApp, Facebook, Instagram & Anywhere with Logo) */}
+        <ShareWebsiteSection lang={lang} t={t} onNotify={showToast} />
       </main>
       )}
 
@@ -1688,6 +1945,7 @@ function MySongsLyricsApp() {
         <SongEditorModal
           open={editorOpen}
           editingSong={editingSong}
+          prefillSuggestion={prefillSuggestion}
           defaultCategory={defaultEditorCategory}
           defaultRaga={selectedRaga}
           defaultSpeed={selectedSpeed}
@@ -1697,6 +1955,7 @@ function MySongsLyricsApp() {
           onClose={() => {
             setEditorOpen(false);
             setEditingSong(null);
+            setPrefillSuggestion(null);
           }}
         />
       )}
@@ -1735,6 +1994,7 @@ function MySongsLyricsApp() {
           user={user}
           lang={lang}
           songs={songs}
+          suggestions={allSuggestions}
           onClose={() => setAdminPanelOpen(false)}
           onAddSong={handleOpenAddModal}
           onEditSong={handleOpenEditModal}
@@ -1744,6 +2004,9 @@ function MySongsLyricsApp() {
           onDeleteAllSongs={handleAdminDeleteAllSongs}
           onBulkUpdateSongs={handleAdminBulkUpdateSongs}
           onImportBackupSongs={handleAdminImportBackupSongs}
+          onAddFromSuggestion={handleAdminAddFromSuggestion}
+          onUpdateSuggestionStatus={handleAdminUpdateSuggestionStatus}
+          onDeleteSuggestion={handleAdminDeleteSuggestion}
           onNotify={showToast}
         />
       )}

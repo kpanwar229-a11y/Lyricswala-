@@ -198,5 +198,89 @@ service cloud.firestore {
         isValidId(songId) &&
         request.auth.uid == userId;
     }
+
+    function isValidSuggestionStatus(status) {
+      return status is string &&
+        status.size() >= 1 &&
+        status.size() <= 20 &&
+        status in [
+          'pending',
+          'added',
+          'dismissed'
+        ];
+    }
+
+    // Standalone Validation Blueprint for Song Suggestions (used on both create and update)
+    function isValidSongSuggestion(data) {
+      return data.keys().hasAll([
+        'userId',
+        'suggestedByName',
+        'songName',
+        'category',
+        'singerOrNote',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'userId',
+        'suggestedByName',
+        'songName',
+        'category',
+        'singerOrNote',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.userId is string &&
+      data.userId.size() >= 1 &&
+      data.userId.size() <= 128 &&
+      data.userId.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.suggestedByName is string &&
+      data.suggestedByName.size() <= 80 &&
+      data.songName is string &&
+      data.songName.size() >= 1 &&
+      data.songName.size() <= 160 &&
+      isValidCategory(data.category) &&
+      data.singerOrNote is string &&
+      data.singerOrNote.size() <= 300 &&
+      isValidSuggestionStatus(data.status) &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    // USER SONG SUGGESTIONS: Verified users can submit & read their own; Admin can read all, update status, or delete
+    match /songSuggestions/{suggestionId} {
+      allow get: if isSignedIn() &&
+        isValidId(suggestionId) &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow list: if isSignedIn() &&
+        (existing().userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+        isVerifiedUser() &&
+        isValidId(suggestionId) &&
+        isValidSongSuggestion(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'pending' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isSignedIn() &&
+        isVerifiedUser() &&
+        isValidId(suggestionId) &&
+        isValidSongSuggestion(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        isAdmin();
+
+      allow delete: if isSignedIn() &&
+        isVerifiedUser() &&
+        isValidId(suggestionId) &&
+        isAdmin();
+    }
   }
 }

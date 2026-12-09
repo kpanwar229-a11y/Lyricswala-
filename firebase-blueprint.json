@@ -159,6 +159,89 @@
         "ownerId",
         "addedAt"
       ]
+    },
+    "SongSuggestion": {
+      "title": "SongSuggestion",
+      "description": "A song request submitted by a signed-in user so the verified admin can review and add it to the songbook.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the user who submitted the suggestion."
+        },
+        "suggestedByName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 80,
+          "description": "Display name of the user who submitted the suggestion."
+        },
+        "songName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "description": "Requested song title or name."
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "enum": [
+            "Wedding Songs",
+            "Birthday songs",
+            "Band Party Song",
+            "Orchestra Collection",
+            "Mayra Songs",
+            "Rajasthani Mand",
+            "Garba , Dandiya Songs",
+            "Jain songs",
+            "Hindi bhajan",
+            "Bollywood songs",
+            "Qawwali",
+            "My show playlist"
+          ],
+          "description": "Suggested category for the requested song."
+        },
+        "singerOrNote": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Optional singer name, raga/scale, or extra note from the user."
+        },
+        "status": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20,
+          "enum": [
+            "pending",
+            "added",
+            "dismissed"
+          ],
+          "description": "Moderation status controlled by the admin."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the suggestion was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the suggestion was last updated."
+        }
+      },
+      "required": [
+        "userId",
+        "suggestedByName",
+        "songName",
+        "category",
+        "singerOrNote",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -166,7 +249,7 @@
       "schema": {
         "$ref": "#/entities/Song"
       },
-      "description": "Admin-managed songbook where signed-in users can view and download lyrics, and only the verified admin can create, update, or delete songs."
+      "description": "Admin-managed songbook where signed-in users can view lyrics, and only the verified admin can create, update, or delete songs."
     },
     "/admins/{adminId}": {
       "schema": {
@@ -179,6 +262,12 @@
         "$ref": "#/entities/UserShowPlaylistSong"
       },
       "description": "Private per-user My Show Playlist ticked songs readable and writable only by the owning signed-in user."
+    },
+    "/songSuggestions/{suggestionId}": {
+      "schema": {
+        "$ref": "#/entities/SongSuggestion"
+      },
+      "description": "User-submitted song suggestions readable by their author or the verified admin, and updated or deleted only by the verified admin."
     }
   }
 }
