@@ -51,23 +51,34 @@ interface DecodedFirebasePayload {
   name?: unknown;
 }
 
+export interface VerifiedUserClaims {
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  name: string;
+}
+
 export interface VerifiedAdminClaims {
   uid: string;
   email: string;
   name: string;
 }
 
+export type UserAuthResult =
+  | { ok: true; user: VerifiedUserClaims }
+  | { ok: false; status: 401; error: string };
+
 export type AdminAuthResult =
   | { ok: true; admin: VerifiedAdminClaims }
   | { ok: false; status: 401 | 403; error: string };
 
 /**
- * Cryptographically verifies a Firebase Google Sign-In ID Token against Google's
- * official X.509 public keys and enforces that the caller is the verified site owner.
+ * Cryptographically verifies any Firebase Google Sign-In ID Token against Google's
+ * official X.509 public keys.
  */
-export async function verifyAdminAuthorizationHeader(
+export async function verifyFirebaseUserAuthorizationHeader(
   authHeader: string | undefined
-): Promise<AdminAuthResult> {
+): Promise<UserAuthResult> {
   if (!authHeader) {
     return { ok: false, status: 401, error: 'Google sign-in is required.' };
   }
@@ -147,8 +158,35 @@ export async function verifyAdminAuthorizationHeader(
 
   const email = typeof payload.email === 'string' ? payload.email.trim().toLowerCase() : '';
   const emailVerified = payload.email_verified === true;
+  const fallbackName = email ? email.split('@')[0] : 'User';
 
-  if (!emailVerified || email !== OWNER_ADMIN_EMAIL) {
+  return {
+    ok: true,
+    user: {
+      uid: payload.sub,
+      email,
+      emailVerified,
+      name:
+        typeof payload.name === 'string' && payload.name.trim()
+          ? payload.name.trim()
+          : fallbackName,
+    },
+  };
+}
+
+/**
+ * Cryptographically verifies a Firebase Google Sign-In ID Token and enforces
+ * that the caller is the verified site owner.
+ */
+export async function verifyAdminAuthorizationHeader(
+  authHeader: string | undefined
+): Promise<AdminAuthResult> {
+  const userResult = await verifyFirebaseUserAuthorizationHeader(authHeader);
+  if (!userResult.ok) {
+    return userResult;
+  }
+
+  if (!userResult.user.emailVerified || userResult.user.email !== OWNER_ADMIN_EMAIL) {
     return {
       ok: false,
       status: 403,
@@ -159,9 +197,9 @@ export async function verifyAdminAuthorizationHeader(
   return {
     ok: true,
     admin: {
-      uid: payload.sub,
-      email,
-      name: typeof payload.name === 'string' && payload.name.trim() ? payload.name.trim() : 'Admin',
+      uid: userResult.user.uid,
+      email: userResult.user.email,
+      name: userResult.user.name || 'Admin',
     },
   };
 }

@@ -4,7 +4,6 @@ import {
   AlertTriangle,
   Check,
   CheckSquare,
-  Clock,
   Download,
   Edit3,
   Plus,
@@ -450,7 +449,9 @@ export function AdminPanelModal({
                   : 'text-[#B8AACF] hover:text-white'
               }`}
             >
-              {isHi ? 'ओनर PDF (7)' : 'Owner PDFs (7)'}
+              {isHi
+                ? `पीडीएफ स्टोर (${SONG_CATEGORIES.length})`
+                : `PDF Store (${SONG_CATEGORIES.length})`}
             </button>
           </div>
         </div>
@@ -1065,31 +1066,38 @@ export function AdminPanelModal({
             <div className="space-y-3">
               <p className="text-xs text-[#B8AACF]">
                 {isHi
-                  ? 'सभी 7 कैटेगरी की पुरानी PDF हटा दी गई हैं और अभी वेबसाइट पर "Coming Soon" दिख रहा है। जब आप अपनी PDF तैयार कर लें, तो उन्हें यहाँ अपलोड किया जा सकता है।'
-                  : 'All pre-built PDFs have been removed and every category now displays "Coming Soon" until you upload your own PDFs.'}
+                  ? 'पेड ₹49 पीडीएफ स्टोर अब आपकी लाइव कैटेगरी के गानों की संख्या के अनुसार अपने आप अपडेट होता है (मेजर · माइनर · सारंग और तेज़ · मध्यम · धीमा क्रम में)।'
+                  : 'The ₹49 Paid HD PDF Store updates live from your added songs per category (arranged by Major, Minor, Sarang and Fast, Medium, Slow).'}
               </p>
 
               <div className="divide-y divide-[#291B45] rounded-xl bg-[#110922] border border-[#2D1F4D]">
-                {(overview?.bundles || []).map((bundle) => (
-                  <div
-                    key={bundle.id}
-                    className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm font-bold text-white font-devanagari">
-                        {isHi ? bundle.titleHi : bundle.titleEn}
-                      </p>
-                      <p className="text-xs text-[#9B8DB8] tabular-nums mt-0.5">
-                        {bundle.totalSongs} {isHi ? 'गाने' : 'Songs'} · Slow · Medium · Fast · ₹
-                        {bundle.priceInr}
-                      </p>
+                {SONG_CATEGORIES.map((cat) => {
+                  const catSongs = songs.filter((s) => s.category === cat);
+                  return (
+                    <div
+                      key={cat}
+                      className="px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-white font-devanagari">
+                          {catSongs.length} {cat} PDF download in just 49/- Rs
+                        </p>
+                        <p className="text-xs text-[#9B8DB8] tabular-nums mt-0.5">
+                          Major · Minor · Sarang · Fast · Medium · Slow
+                        </p>
+                      </div>
+                      <span className="inline-flex items-center gap-1.5 min-h-[34px] px-3 py-1 rounded-xl bg-[#1C1034] border border-[#3E2A66] text-xs font-bold text-[#FBBF4A] whitespace-nowrap shrink-0 tabular-nums">
+                        {catSongs.length > 0
+                          ? isHi
+                            ? 'लाइव · ₹49/-'
+                            : 'Live · ₹49/-'
+                          : isHi
+                            ? '0 गाने'
+                            : '0 Songs'}
+                      </span>
                     </div>
-                    <span className="inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#1C1034] border border-[#3E2A66] text-xs font-bold text-[#FBBF4A] whitespace-nowrap shrink-0">
-                      <Clock className="w-3.5 h-3.5" />
-                      {isHi ? 'Coming Soon' : 'Coming Soon'}
-                    </span>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}

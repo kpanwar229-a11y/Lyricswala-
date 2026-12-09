@@ -27,12 +27,7 @@ import {
   syncUnsyncedLocalSongsToCloud,
   updateCloudSong,
 } from './lib/songStorage';
-import {
-  copyTextToClipboard,
-  exportSongAsPdf,
-  exportSongAsTxt,
-  formatSongAsText,
-} from './lib/exportSong';
+import { copyTextToClipboard, formatSongAsText } from './lib/exportSong';
 import { AppLanguage, loadSavedLanguage, saveLanguage, TRANSLATIONS } from './lib/i18n';
 import {
   LyricTab,
@@ -291,7 +286,6 @@ function MySongsLyricsApp() {
   }, [lang]);
 
   const [saving, setSaving] = useState(false);
-  const [exportingPdf, setExportingPdf] = useState(false);
   const [songPendingDelete, setSongPendingDelete] = useState<Song | null>(null);
   const [deleting, setDeleting] = useState(false);
 
@@ -1163,27 +1157,6 @@ function MySongsLyricsApp() {
     }
   };
 
-  const handleExportTxt = (song: Song) => {
-    try {
-      exportSongAsTxt(song);
-      showToast(t.toastTxtDownloaded);
-    } catch {
-      showToast(t.toastTxtError, 'error');
-    }
-  };
-
-  const handleExportPdf = async (song: Song) => {
-    setExportingPdf(true);
-    try {
-      await exportSongAsPdf(song);
-      showToast(t.toastPdfDownloaded);
-    } catch {
-      showToast(t.toastPdfError, 'error');
-    } finally {
-      setExportingPdf(false);
-    }
-  };
-
   const defaultEditorCategory: SongCategory =
     selectedCategory && selectedCategory !== 'ALL' ? selectedCategory : 'Wedding Songs';
 
@@ -1643,8 +1616,6 @@ function MySongsLyricsApp() {
                       onEdit={handleOpenEditModal}
                       onDelete={handleRequestDelete}
                       onCopy={(s) => handleCopySong(s, 'hindi')}
-                      onExportPdf={handleExportPdf}
-                      onExportTxt={handleExportTxt}
                     />
                   ))}
                 </div>
@@ -1653,8 +1624,15 @@ function MySongsLyricsApp() {
           )}
         </section>
 
-        {/* Paid ₹49 Category-Wise PDF Songbooks Store (Coming Soon) */}
-        <PaidPdfStoreSection lang={lang} />
+        {/* Paid ₹49 Category-Wise HD PDF Songbooks Store */}
+        <PaidPdfStoreSection
+          lang={lang}
+          t={t}
+          user={user}
+          songs={songs}
+          showPlaylistSongs={showPlaylistSongs}
+          onNotify={showToast}
+        />
 
         {/* Special Rhythm Songs (Dadra, Rupak, Deepchandi, Vilmbit Kahrawa, Teen Tal, Japtal — List Only) */}
         <SpecialRhythmSection
@@ -1751,13 +1729,10 @@ function MySongsLyricsApp() {
           t={t}
           canEdit={isAdmin}
           canDelete={isAdmin}
-          exportingPdf={exportingPdf}
           onClose={() => setReaderSongId(null)}
           onEdit={handleOpenEditModal}
           onDelete={handleRequestDelete}
           onCopy={handleCopySong}
-          onExportPdf={handleExportPdf}
-          onExportTxt={handleExportTxt}
         />
       )}
 

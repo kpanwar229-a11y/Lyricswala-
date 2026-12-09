@@ -1,10 +1,8 @@
 import { useEffect, useState } from 'react';
 import {
   Copy,
-  Download,
   Edit3,
   ExternalLink,
-  FileText,
   Minus,
   Plus,
   Trash2,
@@ -18,13 +16,10 @@ interface SongDetailModalProps {
   t: Translations;
   canEdit: boolean;
   canDelete: boolean;
-  exportingPdf: boolean;
   onClose: () => void;
   onEdit: (song: Song) => void;
   onDelete: (song: Song) => void;
   onCopy: (song: Song, section: LyricTab) => void;
-  onExportPdf: (song: Song) => void;
-  onExportTxt: (song: Song) => void;
 }
 
 const FONT_SIZES = ['text-sm', 'text-base', 'text-lg', 'text-xl', 'text-2xl'] as const;
@@ -34,13 +29,10 @@ export function SongDetailModal({
   t,
   canEdit,
   canDelete,
-  exportingPdf,
   onClose,
   onEdit,
   onDelete,
   onCopy,
-  onExportPdf,
-  onExportTxt,
 }: SongDetailModalProps) {
   const [fontSizeIdx, setFontSizeIdx] = useState(1);
 
@@ -131,25 +123,6 @@ export function SongDetailModal({
             >
               <Copy className="w-4 h-4" />
               {t.copyAll}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onExportPdf(song)}
-              disabled={exportingPdf}
-              className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl border border-[#D8A33E] bg-[#21123D] text-[#FBBF4A] text-xs sm:text-sm font-semibold hover:bg-[#2C1850] disabled:opacity-60 transition-colors whitespace-nowrap"
-            >
-              <Download className="w-4 h-4" />
-              {exportingPdf ? t.creatingPdf : t.exportPdf}
-            </button>
-
-            <button
-              type="button"
-              onClick={() => onExportTxt(song)}
-              className="inline-flex items-center gap-1.5 min-h-[42px] px-3.5 py-2 rounded-xl border border-[#44316B] bg-[#140B26] text-[#E9E1F7] text-xs sm:text-sm font-semibold hover:bg-[#21143B] transition-colors whitespace-nowrap"
-            >
-              <FileText className="w-4 h-4" />
-              {t.exportTxt}
             </button>
 
             <div className="flex items-center gap-1 ml-auto">

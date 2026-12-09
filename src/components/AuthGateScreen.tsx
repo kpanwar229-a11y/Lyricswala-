@@ -26,7 +26,7 @@ export function AuthGateScreen({
         {
           icon: Music2,
           title: 'स्टेज के लिए साफ़ हिंदी लिरिक्स',
-          desc: 'मोबाइल पर आसानी से पढ़ने योग्य हिंदी बोल, एक टैप में कॉपी और पीडीएफ डाउनलोड।',
+          desc: 'मोबाइल पर आसानी से पढ़ने योग्य हिंदी बोल, एक टैप में कॉपी और एचडी पीडीएफ सॉन्गबुक्स।',
         },
         {
           icon: Sparkles,
@@ -43,7 +43,7 @@ export function AuthGateScreen({
         {
           icon: Music2,
           title: 'Stage-Ready Hindi Lyrics',
-          desc: 'Crisp, easy-to-read Devanagari lyrics with one-tap copy, PDF & TXT downloads.',
+          desc: 'Crisp, easy-to-read Devanagari lyrics with one-tap copy & HD PDF Songbooks.',
         },
         {
           icon: Sparkles,

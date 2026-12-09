@@ -41,7 +41,7 @@ const PAGE_CONTENT: Record<AppLanguage, Record<InfoPageId, PageCopy>> = {
         {
           heading: 'What You Can Do Here',
           paragraphs: [
-            'Anyone can add new songs and Hindi lyrics, adjust text size for easy stage reading, copy lyrics in one tap, or download clean PDF and TXT sheets for offline stage performances.',
+            'Signed-in performers can read clean Hindi lyrics, adjust text size for easy stage reading, build a personal show playlist, copy lyrics in one tap, and download category-wise HD PDF Songbooks for offline stage performances.',
             'If you have suggestions or want to report an issue, feel free to reach out through our Contact Us page.',
           ],
         },
@@ -126,7 +126,7 @@ const PAGE_CONTENT: Record<AppLanguage, Record<InfoPageId, PageCopy>> = {
         {
           heading: 'मुख्य सुविधाएँ',
           paragraphs: [
-            'साइन इन करने के बाद यूज़र सभी हिंदी लिरिक्स पढ़ सकते हैं, स्टेज पर आसानी से पढ़ने के लिए अक्षरों का आकार बढ़ा-घटा सकते हैं, अपनी शो प्लेलिस्ट बना सकते हैं और एक टैप में लिरिक्स कॉपी या पीडीएफ/टेक्स्ट फ़ाइल में डाउनलोड कर सकते हैं।',
+            'साइन इन करने के बाद यूज़र सभी हिंदी लिरिक्स पढ़ सकते हैं, स्टेज पर आसानी से पढ़ने के लिए अक्षरों का आकार बढ़ा-घटा सकते हैं, अपनी शो प्लेलिस्ट बना सकते हैं और एक टैप में लिरिक्स कॉपी या कैटेगरी-वाइज़ एचडी पीडीएफ सॉन्गबुक्स डाउनलोड कर सकते हैं।',
             'किसी भी सुझाव या सहायता के लिए आप संपर्क करें पेज के ज़रिए हमसे जुड़ सकते हैं।',
           ],
         },

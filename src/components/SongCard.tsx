@@ -1,4 +1,4 @@
-import { Copy, Download, Edit3, FileText, Trash2 } from 'lucide-react';
+import { Copy, Edit3, Trash2 } from 'lucide-react';
 import { Translations } from '../lib/i18n';
 import { Song } from '../types/song';
 
@@ -12,8 +12,6 @@ interface SongCardProps {
   onEdit: (song: Song) => void;
   onDelete: (song: Song) => void;
   onCopy: (song: Song) => void;
-  onExportPdf: (song: Song) => void;
-  onExportTxt: (song: Song) => void;
 }
 
 export function SongCard({
@@ -26,8 +24,6 @@ export function SongCard({
   onEdit,
   onDelete,
   onCopy,
-  onExportPdf,
-  onExportTxt,
 }: SongCardProps) {
   const previewText = song.hindiLyrics.trim() || t.noHindiYet;
 
@@ -77,7 +73,6 @@ export function SongCard({
         </button>
 
         <div className="flex items-center gap-0.5">
-
           <button
             type="button"
             onClick={() => onCopy(song)}
@@ -86,26 +81,6 @@ export function SongCard({
             className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-[#A89AC4] hover:text-white hover:bg-white/5 transition-colors"
           >
             <Copy className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onExportPdf(song)}
-            aria-label={t.exportPdf}
-            title={t.exportPdf}
-            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-[#A89AC4] hover:text-[#FBBF4A] hover:bg-white/5 transition-colors"
-          >
-            <Download className="w-4 h-4" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onExportTxt(song)}
-            aria-label={t.exportTxt}
-            title={t.exportTxt}
-            className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-xl text-[#A89AC4] hover:text-white hover:bg-white/5 transition-colors"
-          >
-            <FileText className="w-4 h-4" />
           </button>
 
           {canEdit && (
