@@ -158,7 +158,11 @@ export function ShareWebsiteSection({ lang, t, onNotify }: ShareWebsiteSectionPr
         <div className="w-9 h-9 rounded-lg overflow-hidden border border-[#FBBF4A]/65 bg-[#100820] shrink-0">
           <img
             src={siteLogoUrl}
-            alt={t.brandName}
+            alt={`${t.brandName} — Website Share Logo`}
+            width={36}
+            height={36}
+            loading="lazy"
+            decoding="async"
             referrerPolicy="no-referrer"
             className="w-full h-full object-cover"
           />

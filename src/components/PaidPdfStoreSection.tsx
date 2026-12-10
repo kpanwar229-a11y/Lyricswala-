@@ -114,6 +114,9 @@ export function PaidPdfStoreSection({
   const [verifying, setVerifying] = useState(false);
   const [generatingPdf, setGeneratingPdf] = useState(false);
   const [pdfProgress, setPdfProgress] = useState(0);
+  const [pdfPageProgress, setPdfPageProgress] = useState<{ current: number; total: number } | null>(
+    null
+  );
   const [completedReceiptId, setCompletedReceiptId] = useState<string | null>(null);
 
   // Live song list for every Songs category (updates automatically whenever Admin adds new songs)
@@ -154,6 +157,7 @@ export function PaidPdfStoreSection({
     setUpiUtr('');
     setCompletedReceiptId(null);
     setPdfProgress(0);
+    setPdfPageProgress(null);
   };
 
   const triggerHdPdfDownload = async (
@@ -162,7 +166,8 @@ export function PaidPdfStoreSection({
     receiptId: string
   ) => {
     setGeneratingPdf(true);
-    setPdfProgress(8);
+    setPdfProgress(2);
+    setPdfPageProgress({ current: 0, total: categorySongs.length });
     try {
       await exportCategoryBookPdf({
         category,
@@ -170,22 +175,28 @@ export function PaidPdfStoreSection({
         songs: categorySongs,
         receiptId,
         buyerName: user?.displayName || user?.email?.split('@')[0] || undefined,
-        onProgress: (pct) => setPdfProgress(pct),
+        onProgress: (pct, currentPage, totalPages) => {
+          setPdfProgress(pct);
+          if (typeof currentPage === 'number' && typeof totalPages === 'number') {
+            setPdfPageProgress({ current: currentPage, total: totalPages });
+          }
+        },
       });
       setCompletedReceiptId(receiptId);
       onNotify(
         isHi
-          ? `भुगतान सफल! ${categorySongs.length} ${t.categories[category]} एचडी पीडीएफ डाउनलोड हो गई।`
-          : `Payment successful! ${categorySongs.length} ${category} HD PDF downloaded.`
+          ? `भुगतान सफल! ${categorySongs.length} ${t.categories[category]} (${categorySongs.length} पेज · A4 Full UHD PDF) डाउनलोड हो गई।`
+          : `Payment successful! ${categorySongs.length} ${category} (${categorySongs.length} Pages · A4 Full UHD PDF) downloaded.`
       );
     } catch {
       setGatewayError(
         isHi
-          ? 'एचडी पीडीएफ बनाने में समस्या आई। कृपया दोबारा प्रयास करें।'
-          : 'Could not generate the HD PDF right now. Please try again.'
+          ? 'Full UHD A4 पीडीएफ बनाने में समस्या आई। कृपया दोबारा प्रयास करें।'
+          : 'Could not generate the Full UHD A4 PDF right now. Please try again.'
       );
     } finally {
       setGeneratingPdf(false);
+      setPdfPageProgress(null);
     }
   };
 
@@ -351,15 +362,15 @@ export function PaidPdfStoreSection({
           </h2>
           <p className="mt-1 text-sm text-[#B8AACF] font-devanagari">
             {isHi
-              ? 'अपनी गाने की कैटेगरी चुनें और मेजर, माइनर, सारंग (तेज़, मध्यम, धीमा) क्रम में व्यवस्थित एचडी पीडीएफ डाउनलोड करें।'
-              : 'Select a Songs category and download an HD quality PDF neatly arranged by Major, Minor, Sarang and Fast, Medium, Slow.'}
+              ? 'अपनी गाने की कैटेगरी चुनें और A4 पेपर साइज़, Full UHD क्वालिटी में पूरी लिरिक्स (1 गाना = 1 पेज) के साथ पीडीएफ डाउनलोड करें।'
+              : 'Select a Songs category and download a Full UHD A4 print-ready PDF with complete lyrics (strictly 1 song per page).'}
           </p>
         </div>
 
         <p className="text-xs font-semibold text-[#FBBF4A] tabular-nums whitespace-nowrap font-devanagari">
           {isHi
-            ? `${SONG_CATEGORIES.length} कैटेगरी · एचडी पीडीएफ · ₹49/-`
-            : `${SONG_CATEGORIES.length} Categories · HD PDF · ₹49/-`}
+            ? `${SONG_CATEGORIES.length} कैटेगरी · A4 Full UHD · ₹49/-`
+            : `${SONG_CATEGORIES.length} Categories · A4 Full UHD · ₹49/-`}
         </p>
       </div>
 
@@ -399,7 +410,9 @@ export function PaidPdfStoreSection({
               <div className="min-w-0 space-y-1">
                 <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#FBBF4A] font-devanagari">
                   <Sparkles className="w-3.5 h-3.5 shrink-0" />
-                  {isHi ? 'एचडी क्वालिटी प्रिंट-रेडी पीडीएफ' : 'HD Quality Print-Ready PDF'}
+                  {isHi
+                    ? `A4 पेपर साइज़ · Full UHD क्वालिटी · ${selectedCount} पेज (1 गाना = 1 पेज)`
+                    : `A4 Paper Size · Full UHD 300 DPI · ${selectedCount} Pages (1 Song = 1 Page)`}
                 </p>
                 <h3 className="font-display text-lg sm:text-xl font-bold text-white leading-snug font-devanagari">
                   {formatCategoryOfferLabel(selectedCategory, selectedCount)}
@@ -447,8 +460,8 @@ export function PaidPdfStoreSection({
                   <p className="inline-flex items-center gap-1.5 text-xs text-[#B8AACF] font-devanagari">
                     <Lock className="w-3.5 h-3.5 text-[#FBBF4A] shrink-0" />
                     {isHi
-                      ? '₹49/- भुगतान के तुरंत बाद एचडी पीडीएफ डाउनलोड होगी'
-                      : 'Instant HD PDF download right after ₹49/- payment'}
+                      ? `₹49/- भुगतान के तुरंत बाद ${selectedCount} पेज की A4 Full UHD पीडीएफ (पूरी लिरिक्स सहित) डाउनलोड होगी`
+                      : `Instant ${selectedCount}-page A4 Full UHD PDF (complete lyrics) right after ₹49/- payment`}
                   </p>
 
                   <button
@@ -458,8 +471,8 @@ export function PaidPdfStoreSection({
                   >
                     <Download className="w-4 h-4 shrink-0" />
                     {isHi
-                      ? `एचडी पीडीएफ डाउनलोड करें — ₹${PRICE_INR}/-`
-                      : `Download HD PDF — ₹${PRICE_INR}/-`}
+                      ? `Full UHD A4 पीडीएफ डाउनलोड करें — ₹${PRICE_INR}/-`
+                      : `Download Full UHD A4 PDF — ₹${PRICE_INR}/-`}
                   </button>
                 </div>
               </>
@@ -516,7 +529,8 @@ export function PaidPdfStoreSection({
                       : 'Major · Minor · Sarang (Fast · Medium · Slow)'}
                   </p>
                   <p className="text-sm font-bold text-white truncate font-devanagari">
-                    {selectedCount} {t.categories[selectedCategory]} · HD PDF
+                    {selectedCount} {t.categories[selectedCategory]} · {selectedCount}{' '}
+                    {isHi ? 'पेज · A4 Full UHD PDF' : 'Pages · A4 Full UHD PDF'}
                   </p>
                 </div>
                 <span className="font-display text-2xl font-bold text-[#FBBF4A] tabular-nums shrink-0">
@@ -545,9 +559,16 @@ export function PaidPdfStoreSection({
                   <div className="w-9 h-9 border-2 border-[#FBBF4A] border-t-transparent rounded-full animate-spin mx-auto" />
                   <p className="text-sm font-bold text-white font-devanagari">
                     {isHi
-                      ? `एचडी पीडीएफ तैयार हो रही है... ${pdfProgress}%`
-                      : `Generating HD Quality PDF... ${pdfProgress}%`}
+                      ? `Full UHD A4 पीडीएफ तैयार हो रही है... ${pdfProgress}%`
+                      : `Generating Full UHD A4 PDF... ${pdfProgress}%`}
                   </p>
+                  {pdfPageProgress && pdfPageProgress.total > 0 && (
+                    <p className="text-xs text-[#B8AACF] tabular-nums font-devanagari">
+                      {isHi
+                        ? `पेज ${pdfPageProgress.current} / ${pdfPageProgress.total} (A4 · 300 DPI UHD)`
+                        : `Page ${pdfPageProgress.current} / ${pdfPageProgress.total} (A4 · 300 DPI UHD)`}
+                    </p>
+                  )}
                   <div className="w-full h-2 rounded-full bg-[#100822] overflow-hidden border border-[#2D1E4E]">
                     <div
                       className="h-full bg-[#FBBF4A] transition-all duration-200"

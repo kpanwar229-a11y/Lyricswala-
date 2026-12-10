@@ -4,6 +4,7 @@ import { Song } from '../types/song';
 
 interface SongCardProps {
   song: Song;
+  songHref?: string;
   t: Translations;
   canEdit: boolean;
   canDelete: boolean;
@@ -15,6 +16,7 @@ interface SongCardProps {
 
 export function SongCard({
   song,
+  songHref,
   t,
   canEdit,
   canDelete,
@@ -24,6 +26,13 @@ export function SongCard({
   onDelete,
 }: SongCardProps) {
   const previewText = song.hindiLyrics.trim() || t.noHindiYet;
+  const isHiddenStatus = song.visibility === 'draft' || song.visibility === 'private';
+
+  const handleOpenLinkClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    onOpen(song);
+  };
 
   return (
     <article
@@ -44,9 +53,26 @@ export function SongCard({
         }}
         className="cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FBBF4A] rounded-xl"
       >
-        <h3 className="font-display text-lg font-semibold text-white tracking-wide truncate">
-          {song.title}
-        </h3>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-display text-lg font-semibold text-white tracking-wide truncate">
+            {songHref ? (
+              <a
+                href={songHref}
+                onClick={handleOpenLinkClick}
+                className="hover:text-[#FBBF4A] transition-colors"
+              >
+                {song.title}
+              </a>
+            ) : (
+              song.title
+            )}
+          </h3>
+          {isHiddenStatus && (
+            <span className="shrink-0 text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-400/40 text-amber-300">
+              {song.visibility}
+            </span>
+          )}
+        </div>
         <p className="mt-1 text-xs text-[#C8BBE2] flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <span>{t.categories[song.category]}</span>
           <span aria-hidden="true" className="text-[#8E7FB0]">
@@ -67,13 +93,23 @@ export function SongCard({
       </div>
 
       <div className="pt-3 border-t border-[#281A45] flex flex-wrap items-center justify-between gap-1">
-        <button
-          type="button"
-          onClick={() => onOpen(song)}
-          className="min-h-[42px] px-3 -ml-1.5 rounded-xl text-xs font-semibold text-[#FBBF4A] hover:bg-white/5 transition-colors whitespace-nowrap shrink-0"
-        >
-          {t.readLyrics}
-        </button>
+        {songHref ? (
+          <a
+            href={songHref}
+            onClick={handleOpenLinkClick}
+            className="inline-flex items-center min-h-[42px] px-3 -ml-1.5 rounded-xl text-xs font-semibold text-[#FBBF4A] hover:bg-white/5 transition-colors whitespace-nowrap shrink-0"
+          >
+            {t.readLyrics}
+          </a>
+        ) : (
+          <button
+            type="button"
+            onClick={() => onOpen(song)}
+            className="min-h-[42px] px-3 -ml-1.5 rounded-xl text-xs font-semibold text-[#FBBF4A] hover:bg-white/5 transition-colors whitespace-nowrap shrink-0"
+          >
+            {t.readLyrics}
+          </button>
+        )}
 
         {(canEdit || canDelete) && (
           <div className="flex items-center gap-0.5">

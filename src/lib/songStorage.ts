@@ -25,7 +25,10 @@ import {
   SongCategory,
   SongDraft,
   SongSpeed,
+  SONG_VISIBILITIES,
+  SongVisibility,
 } from '../types/song';
+import { sanitizeSeoSlug } from './seo';
 
 import {
   createEmptyRhythmLists,
@@ -38,6 +41,7 @@ import {
 
 const LOCAL_STORAGE_KEY = 'my_songs_lyrics_local_v1';
 const LOCAL_SPEED_FALLBACK_KEY = 'my_songs_lyrics_speed_map_v1';
+const LOCAL_SEO_FALLBACK_KEY = 'my_songs_lyrics_seo_map_v1';
 const LOCAL_RHYTHM_LISTS_KEY = 'my_songs_lyrics_rhythm_lists_v1';
 const USER_SHOW_PLAYLIST_KEY_PREFIX = 'my_songs_lyrics_user_show_playlist_v1::';
 const LEGACY_LATA_SEED_FLAG = 'my_songs_lyrics_seed_lata_v1';
@@ -130,6 +134,35 @@ function saveSpeedFallback(songId: string, speed: SongSpeed): void {
   }
 }
 
+interface SongSeoFallbackEntry {
+  seoTitle?: string;
+  seoDescription?: string;
+  seoSlug?: string;
+  visibility?: SongVisibility;
+}
+
+function loadSeoFallbackMap(): Record<string, SongSeoFallbackEntry> {
+  try {
+    const raw = window.localStorage.getItem(LOCAL_SEO_FALLBACK_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as Record<string, SongSeoFallbackEntry>;
+  } catch {
+    return {};
+  }
+}
+
+function saveSeoFallback(songId: string, entry: SongSeoFallbackEntry): void {
+  try {
+    const current = loadSeoFallbackMap();
+    current[songId] = entry;
+    window.localStorage.setItem(LOCAL_SEO_FALLBACK_KEY, JSON.stringify(current));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 
 const LEGACY_CATEGORY_MAP: Record<string, SongCategory> = {
   Bollywood: 'Bollywood songs',
@@ -180,7 +213,15 @@ export function sanitizeSongSpeed(value: string): SongSpeed {
   return 'Medium';
 }
 
+export function sanitizeSongVisibility(value: unknown): SongVisibility {
+  if (typeof value === 'string' && (SONG_VISIBILITIES as readonly string[]).includes(value)) {
+    return value as SongVisibility;
+  }
+  return 'public';
+}
+
 export function sanitizeSongDraft(draft: SongDraft): SongDraft {
+  const cleanSlug = sanitizeSeoSlug(draft.seoSlug || '');
   return {
     title: draft.title.trim().slice(0, SONG_LIMITS.TITLE_MAX),
     singer: draft.singer.trim().slice(0, SONG_LIMITS.SINGER_MAX),
@@ -191,6 +232,10 @@ export function sanitizeSongDraft(draft: SongDraft): SongDraft {
     englishLyrics: draft.englishLyrics.slice(0, SONG_LIMITS.ENGLISH_LYRICS_MAX),
     musicalNotes: draft.musicalNotes.slice(0, SONG_LIMITS.MUSICAL_NOTES_MAX),
     isFavourite: Boolean(draft.isFavourite),
+    visibility: sanitizeSongVisibility(draft.visibility),
+    seoTitle: (draft.seoTitle || '').trim().slice(0, SONG_LIMITS.SEO_TITLE_MAX),
+    seoDescription: (draft.seoDescription || '').trim().slice(0, SONG_LIMITS.SEO_DESCRIPTION_MAX),
+    seoSlug: cleanSlug,
   };
 }
 
@@ -213,6 +258,12 @@ export function validateSongDraft(draft: SongDraft): string | null {
   }
   if (draft.musicalNotes.length > SONG_LIMITS.MUSICAL_NOTES_MAX) {
     return `Musical notes exceed the ${SONG_LIMITS.MUSICAL_NOTES_MAX.toLocaleString()} character limit.`;
+  }
+  if ((draft.seoTitle || '').trim().length > SONG_LIMITS.SEO_TITLE_MAX) {
+    return `SEO title must be ${SONG_LIMITS.SEO_TITLE_MAX} characters or fewer.`;
+  }
+  if ((draft.seoDescription || '').trim().length > SONG_LIMITS.SEO_DESCRIPTION_MAX) {
+    return `Meta description must be ${SONG_LIMITS.SEO_DESCRIPTION_MAX} characters or fewer.`;
   }
   return null;
 }
@@ -253,6 +304,10 @@ export function loadLocalSongs(): Song[] {
         englishLyrics: typeof item.englishLyrics === 'string' ? item.englishLyrics : '',
         musicalNotes: typeof item.musicalNotes === 'string' ? item.musicalNotes : '',
         isFavourite: Boolean(item.isFavourite),
+        visibility: sanitizeSongVisibility(item.visibility),
+        seoTitle: typeof item.seoTitle === 'string' ? item.seoTitle : undefined,
+        seoDescription: typeof item.seoDescription === 'string' ? item.seoDescription : undefined,
+        seoSlug: typeof item.seoSlug === 'string' ? item.seoSlug : undefined,
         createdAtMs: typeof item.createdAtMs === 'number' ? item.createdAtMs : Date.now(),
         updatedAtMs: typeof item.updatedAtMs === 'number' ? item.updatedAtMs : Date.now(),
       }));
@@ -308,6 +363,7 @@ function partitionSongAndRhythmDocs(
   rhythms: Partial<Record<SpecialRhythmId, RhythmDocRecord>>;
 } {
   const speedFallback = loadSpeedFallbackMap();
+  const seoFallback = loadSeoFallbackMap();
   const songs: Song[] = [];
   const rhythms: Partial<Record<SpecialRhythmId, RhythmDocRecord>> = {};
 
@@ -338,6 +394,12 @@ function partitionSongAndRhythmDocs(
       typeof data.speed === 'string'
         ? data.speed
         : speedFallback[docSnap.id] ?? 'Medium';
+    const localSeo = seoFallback[docSnap.id];
+    const resolvedVisibility =
+      typeof data.visibility === 'string'
+        ? sanitizeSongVisibility(data.visibility)
+        : localSeo?.visibility ?? 'public';
+
     songs.push({
       id: docSnap.id,
       ownerId: typeof data.ownerId === 'string' ? data.ownerId : fallbackUid,
@@ -350,6 +412,19 @@ function partitionSongAndRhythmDocs(
       englishLyrics: typeof data.englishLyrics === 'string' ? data.englishLyrics : '',
       musicalNotes: typeof data.musicalNotes === 'string' ? data.musicalNotes : '',
       isFavourite: Boolean(data.isFavourite),
+      visibility: resolvedVisibility,
+      seoTitle:
+        typeof data.seoTitle === 'string' && data.seoTitle.trim()
+          ? data.seoTitle.trim()
+          : localSeo?.seoTitle || undefined,
+      seoDescription:
+        typeof data.seoDescription === 'string' && data.seoDescription.trim()
+          ? data.seoDescription.trim()
+          : localSeo?.seoDescription || undefined,
+      seoSlug:
+        typeof data.seoSlug === 'string' && data.seoSlug.trim()
+          ? sanitizeSeoSlug(data.seoSlug) || undefined
+          : localSeo?.seoSlug || undefined,
       createdAtMs: timestampToMs(data.createdAt),
       updatedAtMs: timestampToMs(data.updatedAt),
     });
@@ -451,7 +526,8 @@ export function subscribeUserSongs(
     for (const docSnap of docs) {
       if (healedIds.has(docSnap.id)) continue;
       const data = docSnap.data();
-      if (data.visibility !== 'public') {
+      // Preserve intentional draft/private visibility; only heal legacy docs missing visibility completely
+      if (typeof data.visibility !== 'string' || !data.visibility) {
         healedIds.add(docSnap.id);
         void updateDoc(doc(db, SONGS_COLLECTION, docSnap.id), {
           visibility: 'public',
@@ -633,7 +709,8 @@ function buildCreateSongPayload(
   uid: string,
   clean: SongDraft,
   includeVisibility: boolean,
-  includeSpeed = true
+  includeSpeed = true,
+  includeSeo = true
 ): Record<string, unknown> {
   const payload: Record<string, unknown> = {
     ownerId: uid,
@@ -650,7 +727,12 @@ function buildCreateSongPayload(
     payload.speed = clean.speed;
   }
   if (includeVisibility) {
-    payload.visibility = 'public';
+    payload.visibility = includeSeo ? sanitizeSongVisibility(clean.visibility) : 'public';
+  }
+  if (includeSeo) {
+    if (clean.seoTitle) payload.seoTitle = clean.seoTitle;
+    if (clean.seoDescription) payload.seoDescription = clean.seoDescription;
+    if (clean.seoSlug) payload.seoSlug = clean.seoSlug;
   }
   return payload;
 }
@@ -662,40 +744,62 @@ export async function createCloudSong(
 ): Promise<string> {
   const clean = sanitizeSongDraft(draft);
   const songsCol = collection(db, SONGS_COLLECTION);
+  const seoEntry: SongSeoFallbackEntry = {
+    seoTitle: clean.seoTitle || undefined,
+    seoDescription: clean.seoDescription || undefined,
+    seoSlug: clean.seoSlug || undefined,
+    visibility: clean.visibility || 'public',
+  };
 
   try {
     const docRef = await addDoc(
       songsCol,
-      buildCreateSongPayload(uid, clean, includeVisibility, true)
+      buildCreateSongPayload(uid, clean, includeVisibility, true, true)
     );
+    saveSeoFallback(docRef.id, seoEntry);
     return docRef.id;
   } catch (error) {
     if (isPermissionDeniedError(error)) {
-      // Fallback if Firestore rules haven't been updated to allow `speed` yet
+      // Fallback 1: Save without optional SEO fields if deployed Firestore rules aren't updated yet
       try {
-        const legacyRef = await addDoc(
+        const refNoSeo = await addDoc(
           songsCol,
-          buildCreateSongPayload(uid, clean, includeVisibility, false)
+          buildCreateSongPayload(uid, clean, includeVisibility, true, false)
         );
-        saveSpeedFallback(legacyRef.id, clean.speed);
-        return legacyRef.id;
-      } catch (legacyError) {
-        if (isPermissionDeniedError(legacyError)) {
+        saveSeoFallback(refNoSeo.id, seoEntry);
+        return refNoSeo.id;
+      } catch (noSeoError) {
+        if (isPermissionDeniedError(noSeoError)) {
+          // Fallback 2: Legacy rules without `speed`
           try {
-            const retryRef = await addDoc(
+            const legacyRef = await addDoc(
               songsCol,
-              buildCreateSongPayload(uid, clean, !includeVisibility, false)
+              buildCreateSongPayload(uid, clean, includeVisibility, false, false)
             );
-            saveSpeedFallback(retryRef.id, clean.speed);
-            return retryRef.id;
-          } catch (retryError) {
-            if (isPermissionDeniedError(retryError)) {
-              throw new FirestorePermissionError(OperationType.CREATE, SONGS_COLLECTION);
+            saveSpeedFallback(legacyRef.id, clean.speed);
+            saveSeoFallback(legacyRef.id, seoEntry);
+            return legacyRef.id;
+          } catch (legacyError) {
+            if (isPermissionDeniedError(legacyError)) {
+              try {
+                const retryRef = await addDoc(
+                  songsCol,
+                  buildCreateSongPayload(uid, clean, !includeVisibility, false, false)
+                );
+                saveSpeedFallback(retryRef.id, clean.speed);
+                saveSeoFallback(retryRef.id, seoEntry);
+                return retryRef.id;
+              } catch (retryError) {
+                if (isPermissionDeniedError(retryError)) {
+                  throw new FirestorePermissionError(OperationType.CREATE, SONGS_COLLECTION);
+                }
+                handleFirestoreError(retryError, OperationType.CREATE, SONGS_COLLECTION);
+              }
             }
-            handleFirestoreError(retryError, OperationType.CREATE, SONGS_COLLECTION);
+            handleFirestoreError(legacyError, OperationType.CREATE, SONGS_COLLECTION);
           }
         }
-        handleFirestoreError(legacyError, OperationType.CREATE, SONGS_COLLECTION);
+        handleFirestoreError(noSeoError, OperationType.CREATE, SONGS_COLLECTION);
       }
     }
     handleFirestoreError(error, OperationType.CREATE, SONGS_COLLECTION);
@@ -705,6 +809,13 @@ export async function createCloudSong(
 export async function updateCloudSong(songId: string, draft: SongDraft): Promise<void> {
   const clean = sanitizeSongDraft(draft);
   const path = `${SONGS_COLLECTION}/${songId}`;
+  const seoEntry: SongSeoFallbackEntry = {
+    seoTitle: clean.seoTitle || undefined,
+    seoDescription: clean.seoDescription || undefined,
+    seoSlug: clean.seoSlug || undefined,
+    visibility: clean.visibility || 'public',
+  };
+
   const basePayload = {
     title: clean.title,
     singer: clean.singer,
@@ -717,23 +828,45 @@ export async function updateCloudSong(songId: string, draft: SongDraft): Promise
     visibility: 'public',
     updatedAt: serverTimestamp(),
   };
+
+  const fullSeoPayload: Record<string, unknown> = {
+    ...basePayload,
+    speed: clean.speed,
+    visibility: sanitizeSongVisibility(clean.visibility),
+    seoTitle: clean.seoTitle ? clean.seoTitle : deleteField(),
+    seoDescription: clean.seoDescription ? clean.seoDescription : deleteField(),
+    seoSlug: clean.seoSlug ? clean.seoSlug : deleteField(),
+  };
+
   try {
-    await updateDoc(doc(db, SONGS_COLLECTION, songId), {
-      ...basePayload,
-      speed: clean.speed,
-    });
+    await updateDoc(doc(db, SONGS_COLLECTION, songId), fullSeoPayload);
+    saveSeoFallback(songId, seoEntry);
   } catch (error) {
     if (isPermissionDeniedError(error)) {
-      // Fallback if Firestore rules haven't been updated to allow `speed` yet
+      // Fallback 1: Save without optional SEO fields if deployed Firestore rules aren't updated yet
       try {
-        await updateDoc(doc(db, SONGS_COLLECTION, songId), basePayload);
-        saveSpeedFallback(songId, clean.speed);
+        await updateDoc(doc(db, SONGS_COLLECTION, songId), {
+          ...basePayload,
+          speed: clean.speed,
+        });
+        saveSeoFallback(songId, seoEntry);
         return;
-      } catch (retryError) {
-        if (isPermissionDeniedError(retryError)) {
-          throw new FirestorePermissionError(OperationType.UPDATE, path);
+      } catch (noSeoError) {
+        if (isPermissionDeniedError(noSeoError)) {
+          // Fallback 2: Legacy rules without `speed`
+          try {
+            await updateDoc(doc(db, SONGS_COLLECTION, songId), basePayload);
+            saveSpeedFallback(songId, clean.speed);
+            saveSeoFallback(songId, seoEntry);
+            return;
+          } catch (retryError) {
+            if (isPermissionDeniedError(retryError)) {
+              throw new FirestorePermissionError(OperationType.UPDATE, path);
+            }
+            handleFirestoreError(retryError, OperationType.UPDATE, path);
+          }
         }
-        handleFirestoreError(retryError, OperationType.UPDATE, path);
+        handleFirestoreError(noSeoError, OperationType.UPDATE, path);
       }
     }
     handleFirestoreError(error, OperationType.UPDATE, path);

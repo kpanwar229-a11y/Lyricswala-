@@ -95,7 +95,11 @@ export function AuthGateScreen({
           <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-full overflow-hidden border-2 border-[#FBBF4A]/80 shadow-[0_0_32px_rgba(251,191,74,0.28)] bg-[#140928] shrink-0">
             <img
               src={siteLogoUrl}
-              alt={t.brandName}
+              alt={`${t.brandName} — Official Hindi Song Lyrics Book Logo`}
+              width={112}
+              height={112}
+              decoding="async"
+              fetchPriority="high"
               referrerPolicy="no-referrer"
               className="w-full h-full object-cover scale-[1.18]"
             />

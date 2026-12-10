@@ -8,28 +8,33 @@ import {
   X,
 } from 'lucide-react';
 import { Translations } from '../lib/i18n';
+import { getCategoryPath } from '../lib/seo';
 import { Song } from '../types/song';
 
 interface SongDetailModalProps {
   song: Song | null;
+  songHref?: string;
   t: Translations;
   canEdit: boolean;
   canDelete: boolean;
   onClose: () => void;
   onEdit: (song: Song) => void;
   onDelete: (song: Song) => void;
+  onNavigate?: (path: string) => void;
 }
 
 const FONT_SIZES = ['text-sm', 'text-base', 'text-lg', 'text-xl', 'text-2xl'] as const;
 
 export function SongDetailModal({
   song,
+  songHref,
   t,
   canEdit,
   canDelete,
   onClose,
   onEdit,
   onDelete,
+  onNavigate,
 }: SongDetailModalProps) {
   const [fontSizeIdx, setFontSizeIdx] = useState(1);
 
@@ -92,7 +97,21 @@ export function SongDetailModal({
                 {song.title}
               </h2>
               <p className="mt-1 text-xs sm:text-sm text-[#D4C7EC] flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                <span>{t.categories[song.category]}</span>
+                {song.category !== 'My show playlist' && onNavigate ? (
+                  <a
+                    href={getCategoryPath(song.category)}
+                    onClick={(e) => {
+                      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                      e.preventDefault();
+                      onNavigate(getCategoryPath(song.category));
+                    }}
+                    className="text-[#FBBF4A] hover:underline underline-offset-4"
+                  >
+                    {t.categories[song.category]}
+                  </a>
+                ) : (
+                  <span>{t.categories[song.category]}</span>
+                )}
                 <span aria-hidden="true" className="text-[#8E7FB0]">
                   ·
                 </span>
@@ -107,6 +126,24 @@ export function SongDetailModal({
                 <span className="text-[#A89AC4] tabular-nums">
                   {t.updatedLabel} {formattedDate}
                 </span>
+                {songHref && onNavigate && (
+                  <>
+                    <span aria-hidden="true" className="text-[#8E7FB0]">
+                      ·
+                    </span>
+                    <a
+                      href={songHref}
+                      onClick={(e) => {
+                        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                        e.preventDefault();
+                        onNavigate(songHref);
+                      }}
+                      className="text-xs text-[#C8BBE2] hover:text-[#FBBF4A] underline underline-offset-4"
+                    >
+                      SEO Page
+                    </a>
+                  </>
+                )}
               </p>
             </div>
 

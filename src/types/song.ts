@@ -23,6 +23,10 @@ export const SONG_SPEEDS = ['Fast', 'Slow', 'Medium'] as const;
 
 export type SongSpeed = (typeof SONG_SPEEDS)[number];
 
+export const SONG_VISIBILITIES = ['public', 'draft', 'private'] as const;
+
+export type SongVisibility = (typeof SONG_VISIBILITIES)[number];
+
 /**
  * Validation constants synchronized verbatim with firebase-blueprint.json
  */
@@ -38,6 +42,10 @@ export const SONG_LIMITS = {
   HINDI_LYRICS_MAX: 20000,
   ENGLISH_LYRICS_MAX: 20000,
   MUSICAL_NOTES_MAX: 15000,
+  SEO_TITLE_MAX: 120,
+  SEO_DESCRIPTION_MAX: 320,
+  SEO_SLUG_MAX: 140,
+  SEO_SLUG_PATTERN: /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
 } as const;
 
 export interface Song {
@@ -52,6 +60,10 @@ export interface Song {
   englishLyrics: string;
   musicalNotes: string;
   isFavourite: boolean;
+  visibility?: SongVisibility;
+  seoTitle?: string;
+  seoDescription?: string;
+  seoSlug?: string;
   createdAtMs: number;
   updatedAtMs: number;
 }
@@ -66,6 +78,10 @@ export interface SongDraft {
   englishLyrics: string;
   musicalNotes: string;
   isFavourite: boolean;
+  visibility?: SongVisibility;
+  seoTitle?: string;
+  seoDescription?: string;
+  seoSlug?: string;
 }
 
 export type LyricTab = 'all' | 'hindi' | 'english' | 'notes';

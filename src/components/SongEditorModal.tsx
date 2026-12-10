@@ -1,6 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronDown, ClipboardPaste, ExternalLink, RotateCcw, Save, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ClipboardPaste,
+  ExternalLink,
+  Globe,
+  RotateCcw,
+  Save,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { Translations } from '../lib/i18n';
+import { generateSongSeoSuggestions, sanitizeSeoSlug } from '../lib/seo';
 import { validateSongDraft } from '../lib/songStorage';
 import {
   RAGA_GENRES,
@@ -12,6 +22,7 @@ import {
   SongCategory,
   SongDraft,
   SongSpeed,
+  SongVisibility,
 } from '../types/song';
 import { SongSuggestion } from '../types/suggestion';
 
@@ -45,6 +56,11 @@ export function SongEditorModal({
   const [ragaGenre, setRagaGenre] = useState<RagaGenre>('Major');
   const [speed, setSpeed] = useState<SongSpeed>('Medium');
   const [hindiLyrics, setHindiLyrics] = useState('');
+  const [visibility, setVisibility] = useState<SongVisibility>('public');
+  const [seoTitle, setSeoTitle] = useState('');
+  const [seoDescription, setSeoDescription] = useState('');
+  const [seoSlug, setSeoSlug] = useState('');
+  const [seoOpen, setSeoOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [helperNotice, setHelperNotice] = useState<{
     text: string;
@@ -62,18 +78,40 @@ export function SongEditorModal({
       setRagaGenre(editingSong.ragaGenre);
       setSpeed(editingSong.speed || 'Medium');
       setHindiLyrics(editingSong.hindiLyrics);
+      setVisibility(editingSong.visibility || 'public');
+      setSeoTitle(editingSong.seoTitle || '');
+      setSeoDescription(editingSong.seoDescription || '');
+      setSeoSlug(editingSong.seoSlug || '');
+      setSeoOpen(
+        Boolean(
+          editingSong.seoTitle ||
+            editingSong.seoDescription ||
+            editingSong.seoSlug ||
+            (editingSong.visibility && editingSong.visibility !== 'public')
+        )
+      );
     } else if (prefillSuggestion) {
       setTitle(prefillSuggestion.songName);
       setCategory(prefillSuggestion.category || defaultCategory || 'Wedding Songs');
       setRagaGenre(defaultRaga || 'Major');
       setSpeed(defaultSpeed || 'Medium');
       setHindiLyrics('');
+      setVisibility('public');
+      setSeoTitle('');
+      setSeoDescription('');
+      setSeoSlug('');
+      setSeoOpen(false);
     } else {
       setTitle('');
       setCategory(defaultCategory || 'Wedding Songs');
       setRagaGenre(defaultRaga || 'Major');
       setSpeed(defaultSpeed || 'Medium');
       setHindiLyrics('');
+      setVisibility('public');
+      setSeoTitle('');
+      setSeoDescription('');
+      setSeoSlug('');
+      setSeoOpen(false);
     }
     setError(null);
     setHelperNotice(null);
@@ -95,8 +133,30 @@ export function SongEditorModal({
 
   if (!open) return null;
 
+  const handleGenerateSeoSuggestions = () => {
+    if (!title.trim()) {
+      setHelperNotice({ text: t.editorGoogleHintNeedTitle, tone: 'info' });
+      titleInputRef.current?.focus();
+      return;
+    }
+    const suggestions = generateSongSeoSuggestions({
+      title: title.trim(),
+      singer: editingSong ? editingSong.singer : '',
+      category,
+      ragaGenre,
+      speed,
+      hindiLyrics,
+    });
+    setSeoTitle(suggestions.seoTitle);
+    setSeoDescription(suggestions.seoDescription);
+    setSeoSlug(suggestions.seoSlug);
+    setSeoOpen(true);
+    setError(null);
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    const cleanedSlug = seoSlug.trim() ? sanitizeSeoSlug(seoSlug) : '';
     const draft: SongDraft = {
       title,
       singer: editingSong ? editingSong.singer : '',
@@ -107,6 +167,10 @@ export function SongEditorModal({
       englishLyrics: editingSong ? editingSong.englishLyrics : '',
       musicalNotes: editingSong ? editingSong.musicalNotes : '',
       isFavourite: false,
+      visibility,
+      seoTitle: seoTitle.trim(),
+      seoDescription: seoDescription.trim(),
+      seoSlug: cleanedSlug,
     };
 
     const validationError = validateSongDraft(draft);
@@ -121,6 +185,17 @@ export function SongEditorModal({
       onClose();
     }
   };
+
+  const previewSlug =
+    sanitizeSeoSlug(seoSlug) ||
+    generateSongSeoSuggestions({
+      title: title.trim() || 'song-title',
+      singer: editingSong?.singer || '',
+      category,
+      ragaGenre,
+      speed,
+      hindiLyrics,
+    }).seoSlug;
 
   const googleSearchUrl = title.trim()
     ? `https://www.google.com/search?q=${encodeURIComponent(
@@ -219,14 +294,15 @@ export function SongEditorModal({
             </div>
           )}
 
-          {/* H3 Songs name */}
+          {/* Song Name */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <h3 className="font-display text-base font-bold text-[#FBBF4A]">
-                <label htmlFor="modal-song-title">
-                  {t.fieldSongName} <span className="text-[#FF3B7F]">*</span>
-                </label>
-              </h3>
+              <label
+                htmlFor="modal-song-title"
+                className="font-display text-base font-bold text-[#FBBF4A]"
+              >
+                {t.fieldSongName} <span className="text-[#FF3B7F]">*</span>
+              </label>
               <span className="text-xs text-[#9E90BD] tabular-nums">
                 {title.length}/{SONG_LIMITS.TITLE_MAX}
               </span>
@@ -247,12 +323,15 @@ export function SongEditorModal({
             />
           </div>
 
-          {/* H2 Songs category, H2 Raga , genre & H2 Speed Dropdowns */}
+          {/* Category, Raga/Genre & Speed Dropdowns */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <h2 className="font-display text-lg font-bold text-[#FBBF4A] mb-1.5">
-                <label htmlFor="modal-song-category">{t.fieldCategory}</label>
-              </h2>
+              <label
+                htmlFor="modal-song-category"
+                className="block font-display text-lg font-bold text-[#FBBF4A] mb-1.5"
+              >
+                {t.fieldCategory}
+              </label>
               <div className="relative">
                 <select
                   id="modal-song-category"
@@ -271,9 +350,12 @@ export function SongEditorModal({
             </div>
 
             <div>
-              <h2 className="font-display text-lg font-bold text-[#FBBF4A] mb-1.5">
-                <label htmlFor="modal-raga-genre">{t.fieldRagaGenre}</label>
-              </h2>
+              <label
+                htmlFor="modal-raga-genre"
+                className="block font-display text-lg font-bold text-[#FBBF4A] mb-1.5"
+              >
+                {t.fieldRagaGenre}
+              </label>
               <div className="relative">
                 <select
                   id="modal-raga-genre"
@@ -292,9 +374,12 @@ export function SongEditorModal({
             </div>
 
             <div>
-              <h2 className="font-display text-lg font-bold text-[#FBBF4A] mb-1.5">
-                <label htmlFor="modal-song-speed">{t.fieldSpeed}</label>
-              </h2>
+              <label
+                htmlFor="modal-song-speed"
+                className="block font-display text-lg font-bold text-[#FBBF4A] mb-1.5"
+              >
+                {t.fieldSpeed}
+              </label>
               <div className="relative">
                 <select
                   id="modal-song-speed"
@@ -407,6 +492,154 @@ export function SongEditorModal({
               placeholder={t.fieldHindiPlaceholder}
               className="w-full p-3.5 rounded-xl border border-[#3E2C66] bg-[#0D071B] font-devanagari text-base text-white leading-relaxed placeholder:text-[#7D6E9E] focus:outline-none focus:border-[#FBBF4A] resize-y"
             />
+          </div>
+
+          {/* Admin SEO Settings & Publish Status */}
+          <div className="rounded-2xl border border-[#3B2861] bg-[#180E2F]/90 overflow-hidden">
+            <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => setSeoOpen((prev) => !prev)}
+                aria-expanded={seoOpen}
+                className="inline-flex items-center gap-2 text-sm font-bold text-[#FBBF4A] hover:text-white transition-colors cursor-pointer"
+              >
+                <Globe className="w-4 h-4 shrink-0" />
+                <span>SEO Settings &amp; Google Publish Status</span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform ${seoOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
+
+              <button
+                type="button"
+                onClick={handleGenerateSeoSuggestions}
+                className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg border border-[#FBBF4A]/50 bg-[#241345] hover:bg-[#311A5C] text-[#FBBF4A] text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Auto-Generate SEO
+              </button>
+            </div>
+
+            {seoOpen && (
+              <div className="px-4 pb-4 pt-2 border-t border-[#2E1E50] space-y-3.5">
+                {/* Publish Visibility */}
+                <div>
+                  <label
+                    htmlFor="modal-song-visibility"
+                    className="block text-xs font-semibold text-[#C8BBE2] mb-1"
+                  >
+                    Publish Status (Draft &amp; Private songs are excluded from Google &amp; Sitemap)
+                  </label>
+                  <div className="relative">
+                    <select
+                      id="modal-song-visibility"
+                      value={visibility}
+                      onChange={(e) => setVisibility(e.target.value as SongVisibility)}
+                      className="w-full appearance-none min-h-[44px] pl-3.5 pr-9 py-2 rounded-xl border border-[#3E2C66] bg-[#0D071B] text-sm font-medium text-white focus:outline-none focus:border-[#FBBF4A] cursor-pointer"
+                    >
+                      <option value="public" className="bg-[#160D2B] text-white">
+                        Public — Published &amp; Crawlable on Google
+                      </option>
+                      <option value="draft" className="bg-[#160D2B] text-white">
+                        Draft — Hidden from Public &amp; Google Sitemap
+                      </option>
+                      <option value="private" className="bg-[#160D2B] text-white">
+                        Private — Admin Only (Never Indexed)
+                      </option>
+                    </select>
+                    <ChevronDown className="w-4 h-4 text-[#B8AACF] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  </div>
+                </div>
+
+                {/* SEO Title */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label
+                      htmlFor="modal-seo-title"
+                      className="text-xs font-semibold text-[#C8BBE2]"
+                    >
+                      SEO Title (leave blank for automatic title)
+                    </label>
+                    <span className="text-[11px] text-[#9E90BD] tabular-nums">
+                      {seoTitle.length}/{SONG_LIMITS.SEO_TITLE_MAX} (ideal 30–60)
+                    </span>
+                  </div>
+                  <input
+                    id="modal-seo-title"
+                    type="text"
+                    maxLength={SONG_LIMITS.SEO_TITLE_MAX}
+                    value={seoTitle}
+                    onChange={(e) => setSeoTitle(e.target.value)}
+                    placeholder="e.g., Kesariya Balam Lyrics in Hindi | Rajasthani Mand Songs"
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#3E2C66] bg-[#0D071B] text-sm text-white placeholder:text-[#7D6E9E] focus:outline-none focus:border-[#FBBF4A]"
+                  />
+                </div>
+
+                {/* Meta Description */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label
+                      htmlFor="modal-seo-description"
+                      className="text-xs font-semibold text-[#C8BBE2]"
+                    >
+                      Meta Description (leave blank for automatic description)
+                    </label>
+                    <span className="text-[11px] text-[#9E90BD] tabular-nums">
+                      {seoDescription.length}/{SONG_LIMITS.SEO_DESCRIPTION_MAX} (ideal 120–160)
+                    </span>
+                  </div>
+                  <textarea
+                    id="modal-seo-description"
+                    rows={2}
+                    maxLength={SONG_LIMITS.SEO_DESCRIPTION_MAX}
+                    value={seoDescription}
+                    onChange={(e) => setSeoDescription(e.target.value)}
+                    placeholder="Read complete Hindi lyrics with Major/Minor/Sarang scale and tempo for live stage singing."
+                    className="w-full px-3.5 py-2 rounded-xl border border-[#3E2C66] bg-[#0D071B] text-sm text-white placeholder:text-[#7D6E9E] focus:outline-none focus:border-[#FBBF4A] resize-y"
+                  />
+                </div>
+
+                {/* SEO Slug */}
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label
+                      htmlFor="modal-seo-slug"
+                      className="text-xs font-semibold text-[#C8BBE2]"
+                    >
+                      SEO URL Slug (lowercase letters, numbers, hyphens)
+                    </label>
+                    <span className="text-[11px] text-[#9E90BD] tabular-nums">
+                      {seoSlug.length}/{SONG_LIMITS.SEO_SLUG_MAX}
+                    </span>
+                  </div>
+                  <input
+                    id="modal-seo-slug"
+                    type="text"
+                    maxLength={SONG_LIMITS.SEO_SLUG_MAX}
+                    value={seoSlug}
+                    onChange={(e) => setSeoSlug(e.target.value)}
+                    onBlur={() => {
+                      if (seoSlug.trim()) {
+                        setSeoSlug(sanitizeSeoSlug(seoSlug));
+                      }
+                    }}
+                    placeholder="e.g., kesariya-balam-lyrics"
+                    className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#3E2C66] bg-[#0D071B] text-sm font-mono text-white placeholder:text-[#7D6E9E] focus:outline-none focus:border-[#FBBF4A]"
+                  />
+                  <p className="mt-1.5 text-[11px] text-[#B8AACF] break-all">
+                    Public URL preview:{' '}
+                    <span className="text-[#FBBF4A] font-mono">
+                      /songs/{previewSlug}
+                    </span>
+                    {category === 'My show playlist' && (
+                      <span className="ml-2 text-[#FF85B0]">
+                        (Private playlist category is never indexed on Google)
+                      </span>
+                    )}
+                  </p>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 

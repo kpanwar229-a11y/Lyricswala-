@@ -15,6 +15,26 @@ import {
   verifyAdminAuthorizationHeader,
   verifyFirebaseUserAuthorizationHeader,
 } from './server/auth/verifyAdminToken.ts';
+import {
+  getPublishedPublicSongs,
+  updateAdminSyncedPublicSongs,
+} from './server/lib/publicSongsStore.ts';
+import {
+  applySeoToHtmlTemplate,
+  buildCategorySeoMeta,
+  buildHomepageSeoMeta,
+  buildRobotsTxt,
+  buildSitemapXml,
+  buildSongSeoMeta,
+} from './server/lib/seoRenderer.ts';
+import {
+  findSongBySlug,
+  getCategoryBySlug,
+  getCategoryPath,
+  getSongCanonicalSlug,
+  SITE_DEFAULT_DESCRIPTION,
+  SITE_NAME,
+} from './src/lib/seo.ts';
 
 const PORT = Number(process.env.PORT) || 3000;
 const OWNER_ADMIN_EMAIL = (process.env.ADMIN_EMAIL || 'kpanwar229@gmail.com').trim().toLowerCase();
@@ -182,6 +202,32 @@ async function createRazorpayOrder(
 async function startServer() {
   const app = express();
   app.disable('x-powered-by');
+
+  // Verified Owner-Admin SEO Sync: must be registered BEFORE the global 64kb JSON parser.
+  // Auth runs BEFORE body parsing so unauthenticated requests are rejected immediately without buffering large payloads.
+  app.post(
+    '/api/seo/sync-songs',
+    async (req: Request, res: Response, next) => {
+      const authResult = await verifyAdminAuthorizationHeader(req.headers.authorization);
+      if (!authResult.ok) {
+        res.status(authResult.status).json({ error: authResult.error });
+        return;
+      }
+      next();
+    },
+    express.json({ limit: '10mb' }),
+    (req: Request, res: Response) => {
+      const body = (req.body || {}) as { songs?: unknown };
+      if (!Array.isArray(body.songs)) {
+        res.status(400).json({ error: 'Expected songs array.' });
+        return;
+      }
+      const indexedCount = updateAdminSyncedPublicSongs(body.songs);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json({ synced: true, indexedCount });
+    }
+  );
+
   app.use(express.json({ limit: '64kb' }));
 
   const resolvePublicBaseUrl = (req: Request): string => {
@@ -200,35 +246,42 @@ async function startServer() {
     return host ? `${proto}://${host}` : '';
   };
 
-  // Search Engine Discovery: robots.txt and sitemap.xml for Google Search Console
+  // Search Engine Discovery: robots.txt and dynamic sitemap.xml from published Firebase songs
   app.get('/robots.txt', (req: Request, res: Response) => {
     const baseUrl = resolvePublicBaseUrl(req);
-    const lines = [
-      'User-agent: *',
-      'Allow: /',
-      'Disallow: /api/',
-      ...(baseUrl ? ['', `Sitemap: ${baseUrl}/sitemap.xml`] : []),
-      '',
-    ];
-    res.type('text/plain; charset=utf-8').send(lines.join('\n'));
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.type('text/plain; charset=utf-8').send(buildRobotsTxt(baseUrl));
   });
 
-  app.get('/sitemap.xml', (req: Request, res: Response) => {
+  app.get('/sitemap.xml', async (req: Request, res: Response) => {
     const baseUrl = resolvePublicBaseUrl(req) || 'https://example.com';
-    const lastMod = new Date().toISOString().slice(0, 10);
-    const xml = [
-      '<?xml version="1.0" encoding="UTF-8"?>',
-      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
-      '  <url>',
-      `    <loc>${baseUrl}/</loc>`,
-      `    <lastmod>${lastMod}</lastmod>`,
-      '    <changefreq>daily</changefreq>',
-      '    <priority>1.0</priority>',
-      '  </url>',
-      '</urlset>',
-      '',
-    ].join('\n');
+    const publishedSongs = await getPublishedPublicSongs();
+    const xml = buildSitemapXml(baseUrl, publishedSongs);
+    res.setHeader('Cache-Control', 'public, max-age=300');
     res.type('application/xml; charset=utf-8').send(xml);
+  });
+
+  // Public read-only SEO APIs (strictly published public songs, zero private/draft data or PII)
+  app.get('/api/public/songs', async (_req: Request, res: Response) => {
+    const songs = await getPublishedPublicSongs();
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.json({ songs });
+  });
+
+  app.get('/api/public/songs/:slug', async (req: Request, res: Response) => {
+    const rawSlug = typeof req.params.slug === 'string' ? req.params.slug : '';
+    const songs = await getPublishedPublicSongs();
+    const song = findSongBySlug(songs, rawSlug);
+    if (!song) {
+      res.status(404).json({ error: 'Song not found.' });
+      return;
+    }
+    const canonicalSlug = getSongCanonicalSlug(song, songs);
+    const relatedSongs = songs
+      .filter((other) => other.id !== song.id && other.category === song.category)
+      .slice(0, 8);
+    res.setHeader('Cache-Control', 'public, max-age=60');
+    res.json({ song, canonicalSlug, relatedSongs });
   });
 
   // Public website logo for WhatsApp, Facebook & Instagram OpenGraph preview cards
@@ -604,44 +657,153 @@ async function startServer() {
   const isProd =
     process.env.NODE_ENV === 'production' || process.env.npm_lifecycle_event === 'start';
 
+  let viteDevServer: { transformIndexHtml: (url: string, html: string) => Promise<string> } | null =
+    null;
+
+  const distDir = path.resolve(process.cwd(), 'dist');
+
+  const getHtmlTemplate = async (req: Request): Promise<string | null> => {
+    const templatePath = isProd
+      ? path.join(distDir, 'index.html')
+      : path.resolve(process.cwd(), 'index.html');
+    if (!fs.existsSync(templatePath)) return null;
+    const raw = fs.readFileSync(templatePath, 'utf8');
+    if (!isProd && viteDevServer) {
+      return viteDevServer.transformIndexHtml(req.originalUrl, raw);
+    }
+    return raw;
+  };
+
+  // Helper to serve SSR-prerendered SEO HTML for crawlers & direct deep links
+  const sendSeoHtml = async (req: Request, res: Response): Promise<void> => {
+    const reqPath = req.path;
+
+    // Normalize duplicate trailing slashes (except root '/') with a permanent 301 redirect
+    if (reqPath.length > 1 && reqPath.endsWith('/')) {
+      const cleanPath = reqPath.replace(/\/+$/, '');
+      const qs = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+      res.redirect(301, `${cleanPath}${qs}`);
+      return;
+    }
+
+    const template = await getHtmlTemplate(req);
+    if (!template) {
+      res.status(404).send('Build not found.');
+      return;
+    }
+
+    const baseUrl = resolvePublicBaseUrl(req) || `http://localhost:${PORT}`;
+    const publishedSongs = await getPublishedPublicSongs();
+
+    // 1. Dynamic Song Page: /songs/:slug
+    const songMatch = reqPath.match(/^\/songs\/([^/]+)$/);
+    if (songMatch) {
+      const rawSlug = songMatch[1];
+      const song = findSongBySlug(publishedSongs, rawSlug);
+      if (song) {
+        const canonicalSlug = getSongCanonicalSlug(song, publishedSongs);
+        if (rawSlug !== canonicalSlug) {
+          res.redirect(301, `/songs/${canonicalSlug}`);
+          return;
+        }
+        const meta = buildSongSeoMeta(song, baseUrl, publishedSongs);
+        const html = applySeoToHtmlTemplate(template, meta);
+        res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+        res.type('text/html; charset=utf-8').send(html);
+        return;
+      }
+
+      // Song not found or private/draft -> return proper 404 with noindex
+      const notFoundHtml = applySeoToHtmlTemplate(template, {
+        title: `Song Not Found – ${SITE_NAME}`,
+        description: SITE_DEFAULT_DESCRIPTION,
+        canonicalUrl: `${baseUrl}/`,
+        ogType: 'website',
+        imageUrl: `${baseUrl}/share-logo.jpg`,
+        robots: 'noindex, nofollow',
+        jsonLd: buildHomepageSeoMeta(baseUrl, publishedSongs).jsonLd,
+      });
+      res.status(404).setHeader('Cache-Control', 'no-store').type('text/html; charset=utf-8').send(notFoundHtml);
+      return;
+    }
+
+    // 2. Dynamic Public Category Page: /category/:slug
+    const categoryMatch = reqPath.match(/^\/category\/([^/]+)$/);
+    if (categoryMatch) {
+      const rawSlug = categoryMatch[1];
+      const category = getCategoryBySlug(rawSlug);
+      if (category) {
+        const canonicalPath = getCategoryPath(category);
+        if (reqPath !== canonicalPath) {
+          res.redirect(301, canonicalPath);
+          return;
+        }
+        const meta = buildCategorySeoMeta(category, baseUrl, publishedSongs);
+        const html = applySeoToHtmlTemplate(template, meta);
+        res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+        res.type('text/html; charset=utf-8').send(html);
+        return;
+      }
+
+      const notFoundHtml = applySeoToHtmlTemplate(template, {
+        title: `Category Not Found – ${SITE_NAME}`,
+        description: SITE_DEFAULT_DESCRIPTION,
+        canonicalUrl: `${baseUrl}/`,
+        ogType: 'website',
+        imageUrl: `${baseUrl}/share-logo.jpg`,
+        robots: 'noindex, nofollow',
+        jsonLd: buildHomepageSeoMeta(baseUrl, publishedSongs).jsonLd,
+      });
+      res.status(404).setHeader('Cache-Control', 'no-store').type('text/html; charset=utf-8').send(notFoundHtml);
+      return;
+    }
+
+    // 3. Private/Admin/Login paths (if hit directly) -> mark noindex
+    const isPrivatePath = /^\/(admin|login|private|my-show-playlist)(\/|$)/i.test(reqPath);
+    const homeMeta = buildHomepageSeoMeta(baseUrl, publishedSongs);
+    if (isPrivatePath) {
+      homeMeta.robots = 'noindex, nofollow';
+    }
+    const html = applySeoToHtmlTemplate(template, homeMeta);
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.type('text/html; charset=utf-8').send(html);
+  };
+
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
-      appType: 'spa',
+      appType: 'custom',
     });
+    viteDevServer = vite;
     app.use(vite.middlewares);
+    app.get('*', (req: Request, res: Response, next) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      void sendSeoHtml(req, res).catch(next);
+    });
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), {
+        maxAge: '365d',
+        immutable: true,
+      })
+    );
     app.use(
       express.static(distDir, {
         index: false,
         maxAge: '1h',
       })
     );
-    app.get('*', (req: Request, res: Response) => {
-      const indexFile = path.join(distDir, 'index.html');
-      if (fs.existsSync(indexFile)) {
-        const baseUrl = resolvePublicBaseUrl(req);
-        let html = fs.readFileSync(indexFile, 'utf8');
-        if (baseUrl) {
-          const absoluteLogoUrl = `${baseUrl}/share-logo.jpg`;
-          html = html
-            .replace('property="og:url" content="/"', `property="og:url" content="${baseUrl}/"`)
-            .replace(
-              'property="og:image" content="/share-logo.jpg"',
-              `property="og:image" content="${absoluteLogoUrl}"`
-            )
-            .replace(
-              'name="twitter:image" content="/share-logo.jpg"',
-              `name="twitter:image" content="${absoluteLogoUrl}"`
-            );
-        }
-        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-        res.type('text/html; charset=utf-8').send(html);
-      } else {
-        res.status(404).send('Build not found.');
+    app.get('*', (req: Request, res: Response, next) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
       }
+      void sendSeoHtml(req, res).catch(next);
     });
   }
 

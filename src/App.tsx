@@ -70,6 +70,25 @@ import { ShareWebsiteSection } from './components/ShareWebsiteSection';
 import { AdminPanelModal } from './components/AdminPanelModal';
 import { AuthGateScreen } from './components/AuthGateScreen';
 import { ShowPlaylistPicker } from './components/ShowPlaylistPicker';
+import { PublicSongView } from './components/PublicSongView';
+import { PublicCategoryView } from './components/PublicCategoryView';
+import {
+  buildCategoryPageJsonLd,
+  buildHomepageJsonLd,
+  buildSongPageJsonLd,
+  CATEGORY_SEO_META,
+  findSongBySlug,
+  getCategoryBySlug,
+  getCategoryPath,
+  getEffectiveSongSeo,
+  getSongPath,
+  isPublishedPublicSong,
+  PUBLIC_SEO_CATEGORIES,
+  SITE_DEFAULT_DESCRIPTION,
+  SITE_DEFAULT_TITLE,
+  SITE_NAME,
+} from './lib/seo';
+import { applyClientSeo } from './lib/seoHead';
 import {
   createEmptyRhythmLists,
   RhythmSongLists,
@@ -177,9 +196,45 @@ function buildGoogleLyricsQuery(raw: string, lang: AppLanguage): string {
   return `${trimmed} ${lang === 'hi' ? 'hindi lyrics' : 'lyrics'}`;
 }
 
+function normalizePathname(raw: string): string {
+  const cleaned = raw.replace(/\/+$/, '');
+  return cleaned || '/';
+}
+
 function MySongsLyricsApp() {
   const [lang, setLang] = useState<AppLanguage>(() => loadSavedLanguage());
   const t = TRANSLATIONS[lang];
+
+  const [currentPath, setCurrentPath] = useState<string>(() => {
+    try {
+      return normalizePathname(window.location.pathname);
+    } catch {
+      return '/';
+    }
+  });
+  const [publicSeoSongs, setPublicSeoSongs] = useState<Song[]>([]);
+  const [loadingPublicSeo, setLoadingPublicSeo] = useState(false);
+
+  const navigateToPath = useCallback((nextPath: string) => {
+    const normalized = normalizePathname(nextPath);
+    try {
+      if (normalizePathname(window.location.pathname) !== normalized) {
+        window.history.pushState(null, '', normalized);
+      }
+    } catch {
+      // Ignore history restrictions
+    }
+    setCurrentPath(normalized);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      setCurrentPath(normalizePathname(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -266,28 +321,10 @@ function MySongsLyricsApp() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
-  // Keep canonical URL, og:url, html lang, and optional Google Search Console verification synced for Google SEO
+  // Keep html lang and optional Google Search Console verification synced
   useEffect(() => {
     try {
       document.documentElement.lang = lang === 'hi' ? 'hi' : 'en';
-      const canonicalHref = `${window.location.origin}${window.location.pathname}`;
-
-      let canonicalLink = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
-      if (!canonicalLink) {
-        canonicalLink = document.createElement('link');
-        canonicalLink.rel = 'canonical';
-        document.head.appendChild(canonicalLink);
-      }
-      canonicalLink.href = canonicalHref;
-
-      let ogUrlMeta = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
-      if (!ogUrlMeta) {
-        ogUrlMeta = document.createElement('meta');
-        ogUrlMeta.setAttribute('property', 'og:url');
-        document.head.appendChild(ogUrlMeta);
-      }
-      ogUrlMeta.content = canonicalHref;
-
       const verificationToken = (
         (import.meta as { env?: Record<string, string | undefined> }).env
           ?.VITE_GOOGLE_SITE_VERIFICATION || ''
@@ -493,13 +530,13 @@ function MySongsLyricsApp() {
 
   const songs = useMemo(() => {
     if (!useCloudStorage) {
-      return localSongs;
+      return isAdmin ? localSongs : localSongs.filter((s) => isPublishedPublicSong(s));
     }
     if (!isAdmin) {
-      // Signed-in regular users see strictly the live cloud songs added by the admin
-      return cloudSongs;
+      // Signed-in regular users see strictly published public cloud songs (never drafts/private)
+      return cloudSongs.filter((s) => isPublishedPublicSong(s));
     }
-    // Admin sees live cloud songs plus any unsynced admin-added local songs
+    // Admin sees live cloud songs (including drafts/private) plus any unsynced admin-added local songs
     const merged = [...cloudSongs];
     for (const localSong of localSongs) {
       if (!cloudSongIds.has(localSong.id) && !isBundledPreloadedSongId(localSong.id)) {
@@ -509,6 +546,94 @@ function MySongsLyricsApp() {
     merged.sort((a, b) => b.updatedAtMs - a.updatedAtMs);
     return merged;
   }, [useCloudStorage, cloudSongs, localSongs, cloudSongIds, isAdmin]);
+
+  // Keep server-side SEO sitemap & SSR cache synchronized whenever Admin's published public songs change
+  const lastSeoSyncSigRef = useRef<string>('');
+  useEffect(() => {
+    if (!isAdmin || !user || songs.length === 0) return;
+    const publishedOnly = songs.filter((s) => isPublishedPublicSong(s));
+    const sig = publishedOnly
+      .map(
+        (s) =>
+          `${s.id}:${s.updatedAtMs}:${s.seoSlug || ''}:${s.seoTitle || ''}:${s.seoDescription || ''}`
+      )
+      .join('|');
+    if (sig === lastSeoSyncSigRef.current) return;
+
+    const timer = window.setTimeout(() => {
+      void (async () => {
+        try {
+          const idToken = await user.getIdToken();
+          const res = await fetch('/api/seo/sync-songs', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${idToken}`,
+            },
+            body: JSON.stringify({ songs: publishedOnly }),
+          });
+          if (res.ok) {
+            lastSeoSyncSigRef.current = sig;
+          }
+        } catch {
+          // Non-blocking background SEO sync
+        }
+      })();
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [isAdmin, user, songs]);
+
+  const songRouteSlug = useMemo(() => {
+    const match = currentPath.match(/^\/songs\/([^/]+)$/);
+    return match ? match[1] : null;
+  }, [currentPath]);
+
+  const categoryRouteValue = useMemo(() => {
+    const match = currentPath.match(/^\/category\/([^/]+)$/);
+    return match ? getCategoryBySlug(match[1]) : null;
+  }, [currentPath]);
+
+  const isPublicSeoRoute = Boolean(songRouteSlug || categoryRouteValue);
+
+  // Load published public songs when visiting a direct SEO song/category URL
+  useEffect(() => {
+    if (!isPublicSeoRoute) return;
+    let cancelled = false;
+    setLoadingPublicSeo(true);
+    void fetch('/api/public/songs')
+      .then((res) => (res.ok ? res.json() : { songs: [] }))
+      .then((data: { songs?: Song[] }) => {
+        if (!cancelled && Array.isArray(data.songs)) {
+          setPublicSeoSongs(data.songs);
+        }
+      })
+      .catch(() => {
+        // Keep existing songs fallback if network offline
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingPublicSeo(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isPublicSeoRoute, songRouteSlug, categoryRouteValue]);
+
+  const combinedPublicSongs = useMemo(() => {
+    const byId = new Map<string, Song>();
+    for (const s of publicSeoSongs) {
+      if (isPublishedPublicSong(s)) byId.set(s.id, s);
+    }
+    for (const s of songs) {
+      if (isPublishedPublicSong(s)) byId.set(s.id, s);
+    }
+    return Array.from(byId.values()).sort((a, b) => b.updatedAtMs - a.updatedAtMs);
+  }, [publicSeoSongs, songs]);
+
+  const publicRouteSong = useMemo(() => {
+    if (!songRouteSlug) return null;
+    return findSongBySlug(combinedPublicSongs, songRouteSlug);
+  }, [songRouteSlug, combinedPublicSongs]);
 
   const rhythmLists = useMemo<RhythmSongLists>(() => {
     if (!useCloudStorage) {
@@ -639,6 +764,95 @@ function MySongsLyricsApp() {
     if (!readerSongId) return null;
     return songs.find((s) => s.id === readerSongId) ?? null;
   }, [songs, readerSongId]);
+
+  // Dynamic SEO Head Management (Title, Meta Description, Canonical, OG/Twitter, JSON-LD, Robots)
+  useEffect(() => {
+    const origin = typeof window !== 'undefined' ? window.location.origin : '';
+
+    // Exclude Admin Panel modal from search engine indexing
+    if (adminPanelOpen) {
+      applyClientSeo({
+        title: `Admin Panel – ${SITE_NAME}`,
+        description: SITE_DEFAULT_DESCRIPTION,
+        canonicalPath: '/',
+        robots: 'noindex, nofollow',
+        jsonLd: buildHomepageJsonLd(origin),
+      });
+      return;
+    }
+
+    // 1. Direct SEO Song Page (/songs/:slug) or active Song Reader Modal (for published public songs)
+    const activeSeoSong =
+      songRouteSlug
+        ? publicRouteSong
+        : readerSong && isPublishedPublicSong(readerSong)
+          ? readerSong
+          : null;
+
+    if (activeSeoSong) {
+      const effective = getEffectiveSongSeo(activeSeoSong, combinedPublicSongs);
+      applyClientSeo({
+        title: effective.title,
+        description: effective.description,
+        canonicalPath: effective.path,
+        ogType: 'article',
+        jsonLd: buildSongPageJsonLd(
+          activeSeoSong,
+          origin,
+          `${origin}${effective.path}`,
+          effective.description
+        ),
+      });
+      return;
+    }
+
+    if (songRouteSlug && !loadingPublicSeo) {
+      applyClientSeo({
+        title: `Song Not Found – ${SITE_NAME}`,
+        description: SITE_DEFAULT_DESCRIPTION,
+        canonicalPath: '/',
+        robots: 'noindex, nofollow',
+        jsonLd: buildHomepageJsonLd(origin),
+      });
+      return;
+    }
+
+    // 2. Direct SEO Category Page (/category/:slug)
+    if (categoryRouteValue) {
+      const catMeta = CATEGORY_SEO_META[categoryRouteValue];
+      const catPath = getCategoryPath(categoryRouteValue);
+      applyClientSeo({
+        title: `${catMeta.displayTitle} – ${SITE_NAME}`,
+        description: catMeta.description,
+        canonicalPath: catPath,
+        ogType: 'website',
+        jsonLd: buildCategoryPageJsonLd(
+          categoryRouteValue,
+          origin,
+          `${origin}${catPath}`,
+          catMeta.description
+        ),
+      });
+      return;
+    }
+
+    // 3. Homepage SEO
+    applyClientSeo({
+      title: SITE_DEFAULT_TITLE,
+      description: SITE_DEFAULT_DESCRIPTION,
+      canonicalPath: '/',
+      ogType: 'website',
+      jsonLd: buildHomepageJsonLd(origin),
+    });
+  }, [
+    adminPanelOpen,
+    songRouteSlug,
+    publicRouteSong,
+    loadingPublicSeo,
+    readerSong,
+    categoryRouteValue,
+    combinedPublicSongs,
+  ]);
 
   const shouldShowSongs = selectedCategory !== '';
 
@@ -1312,7 +1526,29 @@ function MySongsLyricsApp() {
 
   return (
     <div className="min-h-screen text-white flex flex-col bg-[radial-gradient(ellipse_85%_48%_at_50%_6%,#311459_0%,#160A29_46%,#0B0615_100%)]">
-      {!user ? (
+      {songRouteSlug ? (
+        <PublicSongView
+          song={publicRouteSong}
+          allSongs={combinedPublicSongs}
+          loading={loadingPublicSeo && !publicRouteSong}
+          isSignedIn={Boolean(user)}
+          lang={lang}
+          t={t}
+          onNavigate={navigateToPath}
+          onGoogleSignIn={() => void handleGoogleSignIn()}
+        />
+      ) : categoryRouteValue ? (
+        <PublicCategoryView
+          category={categoryRouteValue}
+          allSongs={combinedPublicSongs}
+          loading={loadingPublicSeo && combinedPublicSongs.length === 0}
+          isSignedIn={Boolean(user)}
+          lang={lang}
+          t={t}
+          onNavigate={navigateToPath}
+          onGoogleSignIn={() => void handleGoogleSignIn()}
+        />
+      ) : !user ? (
         <AuthGateScreen
           lang={lang}
           t={t}
@@ -1332,7 +1568,11 @@ function MySongsLyricsApp() {
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
-                    alt={user.displayName || 'User'}
+                    alt={`${user.displayName || 'User'} profile avatar`}
+                    width={24}
+                    height={24}
+                    loading="lazy"
+                    decoding="async"
                     referrerPolicy="no-referrer"
                     className="w-6 h-6 rounded-full object-cover shrink-0"
                   />
@@ -1749,6 +1989,7 @@ function MySongsLyricsApp() {
                     <SongCard
                       key={song.id}
                       song={song}
+                      songHref={isPublishedPublicSong(song) ? getSongPath(song, songs) : undefined}
                       t={t}
                       canEdit={isAdmin}
                       canDelete={isAdmin}
@@ -1885,58 +2126,84 @@ function MySongsLyricsApp() {
       </main>
       )}
 
-      {/* Website Footer: About Us, Contact Us, Privacy Policy, Disclaimer */}
+      {/* Website Footer: Public Category Links + About Us, Contact Us, Privacy Policy, Disclaimer */}
       <footer className="w-full border-t border-[#2E1E50]/90 bg-[#0D071B]/85 mt-auto">
-        <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-4">
+          {/* Crawlable Internal Category Links for Googlebot & Fast Navigation */}
           <nav
-            aria-label="Footer navigation"
-            className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 text-sm font-medium text-[#C8BBE2]"
+            aria-label={lang === 'hi' ? 'गाने की कैटेगरी लिंक' : 'Browse song categories'}
+            className="flex flex-wrap items-center justify-center sm:justify-start gap-x-3.5 gap-y-1.5 text-xs text-[#9E8FC0] pb-3 border-b border-[#241642]"
           >
-            <a
-              href="#about-us"
-              onClick={(e) => {
-                e.preventDefault();
-                handleOpenInfoPage('about');
-              }}
-              className="min-h-[40px] inline-flex items-center hover:text-[#FBBF4A] transition-colors whitespace-nowrap"
-            >
-              {t.footerAbout}
-            </a>
-            <a
-              href="#contact-us"
-              onClick={(e) => {
-                e.preventDefault();
-                handleOpenInfoPage('contact');
-              }}
-              className="min-h-[40px] inline-flex items-center hover:text-[#FBBF4A] transition-colors whitespace-nowrap"
-            >
-              {t.footerContact}
-            </a>
-            <a
-              href="#privacy-policy"
-              onClick={(e) => {
-                e.preventDefault();
-                handleOpenInfoPage('privacy');
-              }}
-              className="min-h-[40px] inline-flex items-center hover:text-[#FBBF4A] transition-colors whitespace-nowrap"
-            >
-              {t.footerPrivacy}
-            </a>
-            <a
-              href="#disclaimer"
-              onClick={(e) => {
-                e.preventDefault();
-                handleOpenInfoPage('disclaimer');
-              }}
-              className="min-h-[40px] inline-flex items-center hover:text-[#FBBF4A] transition-colors whitespace-nowrap"
-            >
-              {t.footerDisclaimer}
-            </a>
+            {PUBLIC_SEO_CATEGORIES.map((cat) => {
+              const path = getCategoryPath(cat);
+              return (
+                <a
+                  key={cat}
+                  href={path}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    navigateToPath(path);
+                  }}
+                  className="hover:text-[#FBBF4A] transition-colors whitespace-nowrap font-devanagari"
+                >
+                  {t.categories[cat]}
+                </a>
+              );
+            })}
           </nav>
 
-          <p className="text-xs text-[#8E7FB0] text-center sm:text-right">
-            © {new Date().getFullYear()} {t.brandName}. {t.footerRights}
-          </p>
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
+            <nav
+              aria-label="Footer navigation"
+              className="flex flex-wrap items-center justify-center sm:justify-start gap-x-5 gap-y-2 text-sm font-medium text-[#C8BBE2]"
+            >
+              <a
+                href="#about-us"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleOpenInfoPage('about');
+                }}
+                className="min-h-[40px] inline-flex items-center hover:text-[#FBBF4A] transition-colors whitespace-nowrap"
+              >
+                {t.footerAbout}
+              </a>
+              <a
+                href="#contact-us"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleOpenInfoPage('contact');
+                }}
+                className="min-h-[40px] inline-flex items-center hover:text-[#FBBF4A] transition-colors whitespace-nowrap"
+              >
+                {t.footerContact}
+              </a>
+              <a
+                href="#privacy-policy"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleOpenInfoPage('privacy');
+                }}
+                className="min-h-[40px] inline-flex items-center hover:text-[#FBBF4A] transition-colors whitespace-nowrap"
+              >
+                {t.footerPrivacy}
+              </a>
+              <a
+                href="#disclaimer"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleOpenInfoPage('disclaimer');
+                }}
+                className="min-h-[40px] inline-flex items-center hover:text-[#FBBF4A] transition-colors whitespace-nowrap"
+              >
+                {t.footerDisclaimer}
+              </a>
+            </nav>
+
+            <p className="text-xs text-[#8E7FB0] text-center sm:text-right">
+              © {new Date().getFullYear()} {t.brandName}. {t.footerRights}
+            </p>
+          </div>
         </div>
       </footer>
 
@@ -1964,12 +2231,21 @@ function MySongsLyricsApp() {
       {Boolean(user) && (
         <SongDetailModal
           song={readerSong}
+          songHref={
+            readerSong && isPublishedPublicSong(readerSong)
+              ? getSongPath(readerSong, songs)
+              : undefined
+          }
           t={t}
           canEdit={isAdmin}
           canDelete={isAdmin}
           onClose={() => setReaderSongId(null)}
           onEdit={handleOpenEditModal}
           onDelete={handleRequestDelete}
+          onNavigate={(path) => {
+            setReaderSongId(null);
+            navigateToPath(path);
+          }}
         />
       )}
 

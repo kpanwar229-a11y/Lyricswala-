@@ -102,6 +102,9 @@ service cloud.firestore {
         'hindiLyrics',
         'isFavourite',
         'visibility',
+        'seoTitle',
+        'seoDescription',
+        'seoSlug',
         'createdAt',
         'updatedAt'
       ]) &&
@@ -123,7 +126,14 @@ service cloud.firestore {
       data.visibility is string &&
       data.visibility.size() >= 1 &&
       data.visibility.size() <= 20 &&
-      data.visibility == 'public' &&
+      data.visibility in ['public', 'draft', 'private'] &&
+      (!('seoTitle' in data) || (data.seoTitle is string && data.seoTitle.size() <= 120)) &&
+      (!('seoDescription' in data) || (data.seoDescription is string && data.seoDescription.size() <= 320)) &&
+      (!('seoSlug' in data) || (
+        data.seoSlug is string &&
+        data.seoSlug.size() <= 140 &&
+        (data.seoSlug == '' || data.seoSlug.matches('^[a-z0-9]+(-[a-z0-9]+)*$'))
+      )) &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
     }
@@ -135,13 +145,12 @@ service cloud.firestore {
     }
 
     match /songs/{songId} {
-      // Shared songbook read access for signed-in users & admin
-      allow get: if isSignedIn() &&
-        isValidId(songId) &&
-        (existing().visibility == 'public' || existing().ownerId == request.auth.uid || isAdmin());
+      // Published public songs are readable by visitors and search engines; draft/private songs are strictly admin/owner-only
+      allow get: if isValidId(songId) &&
+        (existing().visibility == 'public' || (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin())));
 
-      allow list: if isSignedIn() &&
-        (existing().visibility == 'public' || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if existing().visibility == 'public' ||
+        (isSignedIn() && (existing().ownerId == request.auth.uid || isAdmin()));
 
       // STRICT ADMIN-ONLY CREATE: Only the app owner/admin can add songs
       allow create: if isSignedIn() &&

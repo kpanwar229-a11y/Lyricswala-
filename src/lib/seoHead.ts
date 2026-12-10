@@ -1,0 +1,83 @@
+export interface ClientSeoUpdate {
+  title: string;
+  description: string;
+  canonicalPath: string;
+  ogType?: 'website' | 'article';
+  robots?: string;
+  jsonLd: Record<string, unknown>;
+}
+
+function upsertMeta(attrName: 'name' | 'property', attrValue: string, content: string): void {
+  let el = document.head.querySelector<HTMLMetaElement>(`meta[${attrName}="${attrValue}"]`);
+  if (!el) {
+    el = document.createElement('meta');
+    el.setAttribute(attrName, attrValue);
+    document.head.appendChild(el);
+  }
+  el.setAttribute('content', content);
+}
+
+function upsertCanonical(href: string): void {
+  let link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'canonical';
+    document.head.appendChild(link);
+  }
+  link.href = href;
+}
+
+function upsertJsonLd(data: Record<string, unknown>): void {
+  let script = document.head.querySelector<HTMLScriptElement>('script#seo-structured-data');
+  if (!script) {
+    script = document.head.querySelector<HTMLScriptElement>('script[type="application/ld+json"]');
+  }
+  if (!script) {
+    script = document.createElement('script');
+    script.type = 'application/ld+json';
+    script.id = 'seo-structured-data';
+    document.head.appendChild(script);
+  }
+  script.id = 'seo-structured-data';
+  script.textContent = JSON.stringify(data);
+}
+
+/**
+ * Safely updates document title, meta tags, canonical URL, OpenGraph/Twitter tags,
+ * robots directive, and Schema.org JSON-LD in the browser head without innerHTML.
+ */
+export function applyClientSeo(update: ClientSeoUpdate): void {
+  try {
+    const origin = window.location.origin;
+    const normalizedPath = update.canonicalPath.startsWith('/')
+      ? update.canonicalPath
+      : `/${update.canonicalPath}`;
+    const canonicalUrl = `${origin}${normalizedPath}`;
+    const logoUrl = `${origin}/share-logo.jpg`;
+
+    document.title = update.title;
+    upsertCanonical(canonicalUrl);
+
+    upsertMeta('name', 'description', update.description);
+    upsertMeta(
+      'name',
+      'robots',
+      update.robots ||
+        'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
+    );
+
+    upsertMeta('property', 'og:type', update.ogType || 'website');
+    upsertMeta('property', 'og:url', canonicalUrl);
+    upsertMeta('property', 'og:title', update.title);
+    upsertMeta('property', 'og:description', update.description);
+    upsertMeta('property', 'og:image', logoUrl);
+
+    upsertMeta('name', 'twitter:title', update.title);
+    upsertMeta('name', 'twitter:description', update.description);
+    upsertMeta('name', 'twitter:image', logoUrl);
+
+    upsertJsonLd(update.jsonLd);
+  } catch {
+    // Ignore restricted DOM environments
+  }
+}
