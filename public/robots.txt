@@ -1,3 +1,12 @@
 User-agent: *
 Allow: /
+Disallow: /admin
+Disallow: /admin/
+Disallow: /login
+Disallow: /login/
+Disallow: /private
+Disallow: /private/
+Disallow: /category/my-show-playlist
 Disallow: /api/
+
+Sitemap: https://lyricswalaindia.vercel.app/sitemap.xml
