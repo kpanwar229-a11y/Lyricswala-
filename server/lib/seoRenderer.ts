@@ -43,12 +43,13 @@ export function safeJsonLd(data: Record<string, unknown>): string {
 export interface PageSeoMeta {
   title: string;
   description: string;
-  canonicalUrl: string;
+  canonicalUrl: string | null;
   ogType: 'website' | 'article';
   imageUrl: string;
   robots?: string;
   jsonLd: Record<string, unknown>;
   ssrBodyHtml?: string;
+  preloadPayload?: Record<string, unknown>;
 }
 
 /**
@@ -58,7 +59,7 @@ export interface PageSeoMeta {
 export function applySeoToHtmlTemplate(templateHtml: string, meta: PageSeoMeta): string {
   const safeTitle = escapeHtml(meta.title);
   const safeDesc = escapeHtml(meta.description);
-  const safeCanonical = escapeHtml(meta.canonicalUrl);
+  const safeCanonical = meta.canonicalUrl ? escapeHtml(meta.canonicalUrl) : '';
   const safeImage = escapeHtml(meta.imageUrl);
   const safeRobots = escapeHtml(
     meta.robots || 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
@@ -84,17 +85,26 @@ export function applySeoToHtmlTemplate(templateHtml: string, meta: PageSeoMeta):
     `<meta name="robots" content="${safeRobots}" />`
   );
 
-  // Replace or inject canonical link
-  if (/<link\s+rel="canonical"/i.test(html)) {
+  // Replace or inject canonical link (or remove on noindex/404 pages so homepage canonical is never applied)
+  if (meta.canonicalUrl) {
+    if (/<link\s+rel="canonical"/i.test(html)) {
+      html = html.replace(
+        /<link\s+rel="canonical"\s+href="[\s\S]*?"\s*\/?>/i,
+        `<link rel="canonical" href="${safeCanonical}" />`
+      );
+    } else {
+      html = html.replace(
+        '</head>',
+        `    <link rel="canonical" href="${safeCanonical}" />\n  </head>`
+      );
+    }
     html = html.replace(
-      /<link\s+rel="canonical"\s+href="[\s\S]*?"\s*\/?>/i,
-      `<link rel="canonical" href="${safeCanonical}" />`
+      /<meta\s+property="og:url"\s+content="[\s\S]*?"\s*\/?>/i,
+      `<meta property="og:url" content="${safeCanonical}" />`
     );
   } else {
-    html = html.replace(
-      '</head>',
-      `    <link rel="canonical" href="${safeCanonical}" />\n  </head>`
-    );
+    html = html.replace(/<link\s+rel="canonical"\s+href="[\s\S]*?"\s*\/?>\s*/gi, '');
+    html = html.replace(/<meta\s+property="og:url"\s+content="[\s\S]*?"\s*\/?>\s*/gi, '');
   }
 
   // OpenGraph tags
@@ -102,10 +112,6 @@ export function applySeoToHtmlTemplate(templateHtml: string, meta: PageSeoMeta):
     .replace(
       /<meta\s+property="og:type"\s+content="[\s\S]*?"\s*\/?>/i,
       `<meta property="og:type" content="${escapeHtml(meta.ogType)}" />`
-    )
-    .replace(
-      /<meta\s+property="og:url"\s+content="[\s\S]*?"\s*\/?>/i,
-      `<meta property="og:url" content="${safeCanonical}" />`
     )
     .replace(
       /<meta\s+property="og:title"\s+content="[\s\S]*?"\s*\/?>/i,
@@ -143,6 +149,14 @@ export function applySeoToHtmlTemplate(templateHtml: string, meta: PageSeoMeta):
     );
   } else {
     html = html.replace('</head>', `    ${jsonLdScript}\n  </head>`);
+  }
+
+  // Embed preloaded public song/category payload so client hydrates synchronously with zero noindex flicker
+  if (meta.preloadPayload) {
+    const preloadScript = `<script id="__SEO_PRELOAD__" type="application/json">${safeJsonLd(
+      meta.preloadPayload
+    )}</script>`;
+    html = html.replace('</head>', `    ${preloadScript}\n  </head>`);
   }
 
   // Inject server-rendered semantic HTML for Googlebot (replaced cleanly when React mounts)
@@ -259,6 +273,11 @@ export function buildCategorySeoMeta(
     imageUrl,
     jsonLd: buildCategoryPageJsonLd(category, normalizedBase, canonicalUrl, description),
     ssrBodyHtml,
+    preloadPayload: {
+      routeType: 'category',
+      category,
+      songs: categorySongs,
+    },
   };
 }
 
@@ -329,6 +348,12 @@ export function buildSongSeoMeta(
     imageUrl,
     jsonLd: buildSongPageJsonLd(song, normalizedBase, canonicalUrl, effective.description),
     ssrBodyHtml,
+    preloadPayload: {
+      routeType: 'song',
+      slug: effective.slug,
+      song,
+      relatedSongs,
+    },
   };
 }
 

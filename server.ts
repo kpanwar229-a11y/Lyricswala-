@@ -726,17 +726,22 @@ async function startServer() {
         return;
       }
 
-      // Song not found or private/draft -> return proper 404 with noindex
+      // Song not found or private/draft -> return proper 404 with noindex (no homepage canonical)
       const notFoundHtml = applySeoToHtmlTemplate(template, {
         title: `Song Not Found – ${SITE_NAME}`,
         description: SITE_DEFAULT_DESCRIPTION,
-        canonicalUrl: `${baseUrl}/`,
+        canonicalUrl: null,
         ogType: 'website',
         imageUrl: `${baseUrl}/share-logo.jpg`,
         robots: 'noindex, nofollow',
         jsonLd: buildHomepageSeoMeta(baseUrl, publishedSongs).jsonLd,
       });
-      res.status(404).setHeader('Cache-Control', 'no-store').type('text/html; charset=utf-8').send(notFoundHtml);
+      res
+        .status(404)
+        .setHeader('X-Robots-Tag', 'noindex, nofollow')
+        .setHeader('Cache-Control', 'no-store')
+        .type('text/html; charset=utf-8')
+        .send(notFoundHtml);
       return;
     }
 
@@ -761,21 +766,29 @@ async function startServer() {
       const notFoundHtml = applySeoToHtmlTemplate(template, {
         title: `Category Not Found – ${SITE_NAME}`,
         description: SITE_DEFAULT_DESCRIPTION,
-        canonicalUrl: `${baseUrl}/`,
+        canonicalUrl: null,
         ogType: 'website',
         imageUrl: `${baseUrl}/share-logo.jpg`,
         robots: 'noindex, nofollow',
         jsonLd: buildHomepageSeoMeta(baseUrl, publishedSongs).jsonLd,
       });
-      res.status(404).setHeader('Cache-Control', 'no-store').type('text/html; charset=utf-8').send(notFoundHtml);
+      res
+        .status(404)
+        .setHeader('X-Robots-Tag', 'noindex, nofollow')
+        .setHeader('Cache-Control', 'no-store')
+        .type('text/html; charset=utf-8')
+        .send(notFoundHtml);
       return;
     }
 
-    // 3. Private/Admin/Login paths (if hit directly) -> mark noindex
+    // 3. Private/Admin/Login paths (if hit directly) -> strict noindex, nofollow & no homepage canonical
     const isPrivatePath = /^\/(admin|login|private|my-show-playlist)(\/|$)/i.test(reqPath);
     const homeMeta = buildHomepageSeoMeta(baseUrl, publishedSongs);
     if (isPrivatePath) {
       homeMeta.robots = 'noindex, nofollow';
+      homeMeta.canonicalUrl = null;
+      homeMeta.title = `${SITE_NAME} – Private Access`;
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow');
     }
     const html = applySeoToHtmlTemplate(template, homeMeta);
     res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');

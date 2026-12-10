@@ -1,7 +1,7 @@
 export interface ClientSeoUpdate {
   title: string;
   description: string;
-  canonicalPath: string;
+  canonicalPath?: string | null;
   ogType?: 'website' | 'article';
   robots?: string;
   jsonLd: Record<string, unknown>;
@@ -17,6 +17,11 @@ function upsertMeta(attrName: 'name' | 'property', attrValue: string, content: s
   el.setAttribute('content', content);
 }
 
+function removeMeta(attrName: 'name' | 'property', attrValue: string): void {
+  const el = document.head.querySelector<HTMLMetaElement>(`meta[${attrName}="${attrValue}"]`);
+  if (el) el.remove();
+}
+
 function upsertCanonical(href: string): void {
   let link = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
   if (!link) {
@@ -25,6 +30,11 @@ function upsertCanonical(href: string): void {
     document.head.appendChild(link);
   }
   link.href = href;
+}
+
+function removeCanonical(): void {
+  const links = document.head.querySelectorAll<HTMLLinkElement>('link[rel="canonical"]');
+  links.forEach((link) => link.remove());
 }
 
 function upsertJsonLd(data: Record<string, unknown>): void {
@@ -43,20 +53,27 @@ function upsertJsonLd(data: Record<string, unknown>): void {
 }
 
 /**
- * Safely updates document title, meta tags, canonical URL, OpenGraph/Twitter tags,
- * robots directive, and Schema.org JSON-LD in the browser head without innerHTML.
+ * Safely updates document title, meta tags, self-referencing canonical URL,
+ * OpenGraph/Twitter tags, robots directive, and Schema.org JSON-LD in the browser head.
  */
 export function applyClientSeo(update: ClientSeoUpdate): void {
   try {
     const origin = window.location.origin;
-    const normalizedPath = update.canonicalPath.startsWith('/')
-      ? update.canonicalPath
-      : `/${update.canonicalPath}`;
-    const canonicalUrl = `${origin}${normalizedPath}`;
     const logoUrl = `${origin}/share-logo.jpg`;
 
     document.title = update.title;
-    upsertCanonical(canonicalUrl);
+
+    if (typeof update.canonicalPath === 'string' && update.canonicalPath.length > 0) {
+      const normalizedPath = update.canonicalPath.startsWith('/')
+        ? update.canonicalPath
+        : `/${update.canonicalPath}`;
+      const canonicalUrl = `${origin}${normalizedPath}`;
+      upsertCanonical(canonicalUrl);
+      upsertMeta('property', 'og:url', canonicalUrl);
+    } else {
+      removeCanonical();
+      removeMeta('property', 'og:url');
+    }
 
     upsertMeta('name', 'description', update.description);
     upsertMeta(
@@ -67,7 +84,6 @@ export function applyClientSeo(update: ClientSeoUpdate): void {
     );
 
     upsertMeta('property', 'og:type', update.ogType || 'website');
-    upsertMeta('property', 'og:url', canonicalUrl);
     upsertMeta('property', 'og:title', update.title);
     upsertMeta('property', 'og:description', update.description);
     upsertMeta('property', 'og:image', logoUrl);

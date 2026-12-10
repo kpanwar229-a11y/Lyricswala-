@@ -25,6 +25,18 @@ export default defineConfig(() => {
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
           }
+          // Sync built dist/index.html into api/_indexTemplate.js so Vercel SSR functions
+          // always serve the exact hashed JS/CSS bundles with per-page SEO metadata.
+          const builtIndex = path.join(distDir, 'index.html');
+          const apiDir = path.resolve(__dirname, 'api');
+          if (fs.existsSync(builtIndex) && fs.existsSync(apiDir)) {
+            const html = fs.readFileSync(builtIndex, 'utf8');
+            fs.writeFileSync(
+              path.join(apiDir, '_indexTemplate.js'),
+              `// Auto-generated from dist/index.html during vite build\nexport const INDEX_HTML_TEMPLATE = ${JSON.stringify(html)};\n`,
+              'utf8'
+            );
+          }
         },
       },
     ],

@@ -201,6 +201,32 @@ function normalizePathname(raw: string): string {
   return cleaned || '/';
 }
 
+function readPreloadedSeoSongs(): Song[] {
+  try {
+    const el = document.getElementById('__SEO_PRELOAD__');
+    if (!el?.textContent) return [];
+    const data = JSON.parse(el.textContent) as {
+      routeType?: string;
+      song?: Song;
+      relatedSongs?: Song[];
+      songs?: Song[];
+    };
+    const out: Song[] = [];
+    if (data.song && typeof data.song.id === 'string') {
+      out.push(data.song);
+    }
+    if (Array.isArray(data.relatedSongs)) {
+      out.push(...data.relatedSongs);
+    }
+    if (Array.isArray(data.songs)) {
+      out.push(...data.songs);
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
 function MySongsLyricsApp() {
   const [lang, setLang] = useState<AppLanguage>(() => loadSavedLanguage());
   const t = TRANSLATIONS[lang];
@@ -212,8 +238,17 @@ function MySongsLyricsApp() {
       return '/';
     }
   });
-  const [publicSeoSongs, setPublicSeoSongs] = useState<Song[]>([]);
-  const [loadingPublicSeo, setLoadingPublicSeo] = useState(false);
+  const [publicSeoSongs, setPublicSeoSongs] = useState<Song[]>(() => readPreloadedSeoSongs());
+  const [loadingPublicSeo, setLoadingPublicSeo] = useState<boolean>(() => {
+    try {
+      const p = normalizePathname(window.location.pathname);
+      const isPublicRoute = /^\/(songs|category)\/[^/]+$/.test(p);
+      return isPublicRoute && readPreloadedSeoSongs().length === 0;
+    } catch {
+      return false;
+    }
+  });
+  const [fetchedPublicSeoPath, setFetchedPublicSeoPath] = useState<string | null>(null);
 
   const navigateToPath = useCallback((nextPath: string) => {
     const normalized = normalizePathname(nextPath);
@@ -605,19 +640,27 @@ function MySongsLyricsApp() {
       .then((res) => (res.ok ? res.json() : { songs: [] }))
       .then((data: { songs?: Song[] }) => {
         if (!cancelled && Array.isArray(data.songs)) {
-          setPublicSeoSongs(data.songs);
+          setPublicSeoSongs((prev) => {
+            const byId = new Map<string, Song>();
+            for (const s of prev) byId.set(s.id, s);
+            for (const s of data.songs || []) byId.set(s.id, s);
+            return Array.from(byId.values());
+          });
         }
       })
       .catch(() => {
-        // Keep existing songs fallback if network offline
+        // Keep preloaded or local songs fallback if network offline
       })
       .finally(() => {
-        if (!cancelled) setLoadingPublicSeo(false);
+        if (!cancelled) {
+          setLoadingPublicSeo(false);
+          setFetchedPublicSeoPath(currentPath);
+        }
       });
     return () => {
       cancelled = true;
     };
-  }, [isPublicSeoRoute, songRouteSlug, categoryRouteValue]);
+  }, [isPublicSeoRoute, currentPath, songRouteSlug, categoryRouteValue]);
 
   const combinedPublicSongs = useMemo(() => {
     const byId = new Map<string, Song>();
@@ -765,16 +808,17 @@ function MySongsLyricsApp() {
     return songs.find((s) => s.id === readerSongId) ?? null;
   }, [songs, readerSongId]);
 
-  // Dynamic SEO Head Management (Title, Meta Description, Canonical, OG/Twitter, JSON-LD, Robots)
+  // Dynamic SEO Head Management (Title, Meta Description, Self-Referencing Canonical, OG/Twitter, JSON-LD, Robots)
   useEffect(() => {
     const origin = typeof window !== 'undefined' ? window.location.origin : '';
+    const isPrivateAppPath = /^\/(admin|login|private|my-show-playlist)(\/|$)/i.test(currentPath);
 
-    // Exclude Admin Panel modal from search engine indexing
-    if (adminPanelOpen) {
+    // Exclude Admin Panel modal and private/admin/login paths from search engine indexing
+    if (adminPanelOpen || isPrivateAppPath) {
       applyClientSeo({
-        title: `Admin Panel – ${SITE_NAME}`,
+        title: adminPanelOpen ? `Admin Panel – ${SITE_NAME}` : `${SITE_NAME} – Private Access`,
         description: SITE_DEFAULT_DESCRIPTION,
-        canonicalPath: '/',
+        canonicalPath: null,
         robots: 'noindex, nofollow',
         jsonLd: buildHomepageJsonLd(origin),
       });
@@ -796,6 +840,7 @@ function MySongsLyricsApp() {
         description: effective.description,
         canonicalPath: effective.path,
         ogType: 'article',
+        robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
         jsonLd: buildSongPageJsonLd(
           activeSeoSong,
           origin,
@@ -806,11 +851,15 @@ function MySongsLyricsApp() {
       return;
     }
 
-    if (songRouteSlug && !loadingPublicSeo) {
+    // While a /songs/:slug route is still loading, NEVER flash noindex or homepage canonical
+    if (songRouteSlug) {
+      if (loadingPublicSeo || fetchedPublicSeoPath !== currentPath) {
+        return;
+      }
       applyClientSeo({
         title: `Song Not Found – ${SITE_NAME}`,
         description: SITE_DEFAULT_DESCRIPTION,
-        canonicalPath: '/',
+        canonicalPath: null,
         robots: 'noindex, nofollow',
         jsonLd: buildHomepageJsonLd(origin),
       });
@@ -826,6 +875,7 @@ function MySongsLyricsApp() {
         description: catMeta.description,
         canonicalPath: catPath,
         ogType: 'website',
+        robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
         jsonLd: buildCategoryPageJsonLd(
           categoryRouteValue,
           origin,
@@ -836,19 +886,46 @@ function MySongsLyricsApp() {
       return;
     }
 
-    // 3. Homepage SEO
+    // Invalid or private category route (e.g. /category/my-show-playlist) -> noindex, no homepage canonical
+    if (currentPath.startsWith('/category/')) {
+      applyClientSeo({
+        title: `Category Not Found – ${SITE_NAME}`,
+        description: SITE_DEFAULT_DESCRIPTION,
+        canonicalPath: null,
+        robots: 'noindex, nofollow',
+        jsonLd: buildHomepageJsonLd(origin),
+      });
+      return;
+    }
+
+    // 3. Homepage SEO (/)
+    if (currentPath === '/') {
+      applyClientSeo({
+        title: SITE_DEFAULT_TITLE,
+        description: SITE_DEFAULT_DESCRIPTION,
+        canonicalPath: '/',
+        ogType: 'website',
+        robots: 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1',
+        jsonLd: buildHomepageJsonLd(origin),
+      });
+      return;
+    }
+
+    // 4. Unknown non-public fallback paths -> noindex, no homepage canonical
     applyClientSeo({
-      title: SITE_DEFAULT_TITLE,
+      title: `Page Not Found – ${SITE_NAME}`,
       description: SITE_DEFAULT_DESCRIPTION,
-      canonicalPath: '/',
-      ogType: 'website',
+      canonicalPath: null,
+      robots: 'noindex, nofollow',
       jsonLd: buildHomepageJsonLd(origin),
     });
   }, [
+    currentPath,
     adminPanelOpen,
     songRouteSlug,
     publicRouteSong,
     loadingPublicSeo,
+    fetchedPublicSeoPath,
     readerSong,
     categoryRouteValue,
     combinedPublicSongs,

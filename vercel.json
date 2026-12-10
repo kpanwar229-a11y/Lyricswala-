@@ -10,8 +10,52 @@
       "destination": "/api/public/songs?slug=:slug"
     },
     {
+      "source": "/songs/:slug",
+      "destination": "/api/ssr?route=/songs/:slug"
+    },
+    {
+      "source": "/songs/:slug/",
+      "destination": "/api/ssr?route=/songs/:slug/"
+    },
+    {
+      "source": "/category/:slug",
+      "destination": "/api/ssr?route=/category/:slug"
+    },
+    {
+      "source": "/category/:slug/",
+      "destination": "/api/ssr?route=/category/:slug/"
+    },
+    {
+      "source": "/admin",
+      "destination": "/api/ssr?route=/admin"
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "/api/ssr?route=/admin/:path*"
+    },
+    {
+      "source": "/login",
+      "destination": "/api/ssr?route=/login"
+    },
+    {
+      "source": "/login/:path*",
+      "destination": "/api/ssr?route=/login/:path*"
+    },
+    {
+      "source": "/private",
+      "destination": "/api/ssr?route=/private"
+    },
+    {
+      "source": "/private/:path*",
+      "destination": "/api/ssr?route=/private/:path*"
+    },
+    {
+      "source": "/my-show-playlist",
+      "destination": "/api/ssr?route=/my-show-playlist"
+    },
+    {
       "source": "/((?!api/|assets/|src/|robots\\.txt|sitemap\\.xml|share-logo\\.jpg|google[a-z0-9]+\\.html).*)",
-      "destination": "/index.html"
+      "destination": "/api/ssr"
     }
   ],
   "headers": [
