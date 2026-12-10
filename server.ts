@@ -297,6 +297,19 @@ async function startServer() {
     }
   });
 
+  // Google Search Console HTML verification file at site root
+  app.get('/googlec91edd28dac1f558.html', (_req: Request, res: Response) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'googlec91edd28dac1f558.html');
+    const distFile = path.resolve(process.cwd(), 'dist', 'googlec91edd28dac1f558.html');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=3600');
+      res.type('text/html; charset=utf-8').sendFile(filePath);
+    } else {
+      res.status(404).end();
+    }
+  });
+
   // Public payment gateway configuration (never exposes secret keys)
   app.get('/api/payments/config', (_req: Request, res: Response) => {
     const mode = getPaymentGatewayMode();
