@@ -2,7 +2,7 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/sitemap.xml",
+      "source": "/sitemap-live.xml",
       "destination": "/api/sitemap"
     },
     {
@@ -54,7 +54,7 @@
       "destination": "/api/ssr?route=/my-show-playlist"
     },
     {
-      "source": "/((?!api/|assets/|src/|robots\\.txt|sitemap\\.xml|share-logo\\.jpg|google[a-z0-9]+\\.html).*)",
+      "source": "/((?!api/|assets/|src/|robots\\.txt|sitemap\\.xml|sitemap-live\\.xml|share-logo\\.jpg|google[a-z0-9]+\\.html).*)",
       "destination": "/api/ssr"
     }
   ],
@@ -68,7 +68,7 @@
         },
         {
           "key": "Cache-Control",
-          "value": "public, s-maxage=300, stale-while-revalidate=600"
+          "value": "public, max-age=3600"
         },
         {
           "key": "X-Content-Type-Options",

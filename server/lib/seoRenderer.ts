@@ -365,8 +365,10 @@ export function buildRobotsTxt(baseUrl: string): string {
   const lines = [
     'User-agent: *',
     'Allow: /',
+    'Allow: /sitemap.xml',
     'Allow: /songs/',
     'Allow: /category/',
+    'Allow: /api/public/',
     'Disallow: /api/',
     'Disallow: /admin',
     'Disallow: /admin/',
@@ -385,7 +387,10 @@ export function buildRobotsTxt(baseUrl: string): string {
  */
 export function buildSitemapXml(baseUrl: string, publishedSongs: Song[]): string {
   const normalizedBase = (baseUrl || 'https://example.com').replace(/\/+$/, '');
-  const today = new Date().toISOString().slice(0, 10);
+  const nowMs = Date.now();
+  const today = new Date(nowMs).toISOString().slice(0, 10);
+  const safeDate = (ms?: number) =>
+    ms && Number.isFinite(ms) ? new Date(Math.min(ms, nowMs)).toISOString().slice(0, 10) : today;
   const seenUrls = new Set<string>();
   const urlBlocks: string[] = [];
 
@@ -411,17 +416,14 @@ export function buildSitemapXml(baseUrl: string, publishedSongs: Song[]): string
   for (const cat of PUBLIC_SEO_CATEGORIES) {
     const catSongs = publishedSongs.filter((s) => s.category === cat);
     const latestMs = catSongs.reduce((max, s) => Math.max(max, s.updatedAtMs || 0), 0);
-    const lastmod = latestMs > 0 ? new Date(latestMs).toISOString().slice(0, 10) : today;
+    const lastmod = latestMs > 0 ? safeDate(latestMs) : today;
     pushUrl(`${normalizedBase}${getCategoryPath(cat)}`, lastmod, 'daily', '0.8');
   }
 
   // 3. Individual Published Song Pages
   for (const song of publishedSongs) {
     const songPath = getSongPath(song, publishedSongs);
-    const lastmod =
-      song.updatedAtMs && Number.isFinite(song.updatedAtMs)
-        ? new Date(song.updatedAtMs).toISOString().slice(0, 10)
-        : today;
+    const lastmod = safeDate(song.updatedAtMs);
     pushUrl(`${normalizedBase}${songPath}`, lastmod, 'weekly', '0.7');
   }
 

@@ -407,7 +407,7 @@ export async function fetchLivePublicSongsFromFirestore() {
   )}/databases/(default)/documents:runQuery`;
 
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4500);
+  const timer = setTimeout(() => controller.abort(), 1500);
 
   try {
     const response = await fetch(endpoint, {
@@ -912,7 +912,12 @@ export function applySeoToHtmlTemplate(templateHtml, meta) {
 
 export function buildSitemapXml(baseUrl, publishedSongs) {
   const cleanOrigin = String(baseUrl || DEFAULT_SITE_ORIGIN).replace(/\/+$/, '');
-  const today = new Date().toISOString().split('T')[0];
+  const nowMs = Date.now();
+  const today = new Date(nowMs).toISOString().split('T')[0];
+  const safeDate = (ms) => {
+    if (!ms || !Number.isFinite(ms)) return today;
+    return new Date(Math.min(ms, nowMs)).toISOString().split('T')[0];
+  };
   const entries = [];
 
   entries.push({
@@ -925,7 +930,7 @@ export function buildSitemapXml(baseUrl, publishedSongs) {
   for (const cat of PUBLIC_SEO_CATEGORIES) {
     const catSongs = publishedSongs.filter((s) => s.category === cat);
     const latestMs = catSongs.reduce((max, s) => Math.max(max, s.updatedAtMs || 0), 0);
-    const lastmod = latestMs > 0 ? new Date(latestMs).toISOString().split('T')[0] : today;
+    const lastmod = latestMs > 0 ? safeDate(latestMs) : today;
     entries.push({
       loc: `${cleanOrigin}${getCategoryPath(cat)}`,
       lastmod,
@@ -940,10 +945,7 @@ export function buildSitemapXml(baseUrl, publishedSongs) {
     const loc = `${cleanOrigin}${getSongPath(song, publishedSongs)}`;
     if (seen.has(loc)) continue;
     seen.add(loc);
-    const lastmod =
-      song.updatedAtMs && Number.isFinite(song.updatedAtMs)
-        ? new Date(song.updatedAtMs).toISOString().split('T')[0]
-        : today;
+    const lastmod = safeDate(song.updatedAtMs);
     entries.push({
       loc,
       lastmod,
