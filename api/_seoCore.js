@@ -599,7 +599,7 @@ export function buildHomepageSeoMeta(baseUrl, publishedSongs) {
     description: SITE_DEFAULT_DESCRIPTION,
     canonicalUrl,
     ogType: 'website',
-    imageUrl: `${cleanBase}/share-logo.jpg`,
+    imageUrl: `${cleanBase}/share-logo.jpg?v=2`,
     robots: INDEX_FOLLOW_ROBOTS,
     jsonLd: {
       '@context': 'https://schema.org',
@@ -673,7 +673,7 @@ export function buildCategorySeoMeta(category, baseUrl, publishedSongs) {
     description,
     canonicalUrl,
     ogType: 'website',
-    imageUrl: `${cleanBase}/share-logo.jpg`,
+    imageUrl: `${cleanBase}/share-logo.jpg?v=2`,
     robots: INDEX_FOLLOW_ROBOTS,
     jsonLd: {
       '@context': 'https://schema.org',
@@ -745,7 +745,7 @@ export function buildSongSeoMeta(song, baseUrl, publishedSongs) {
     description: effective.description,
     canonicalUrl,
     ogType: 'article',
-    imageUrl: `${cleanBase}/share-logo.jpg`,
+    imageUrl: `${cleanBase}/share-logo.jpg?v=2`,
     robots: INDEX_FOLLOW_ROBOTS,
     jsonLd: {
       '@context': 'https://schema.org',
@@ -876,6 +876,18 @@ export function applySeoToHtmlTemplate(templateHtml, meta) {
     .replace(
       /<meta\s+property="og:image"\s+content="[\s\S]*?"\s*\/?>/i,
       `<meta property="og:image" content="${safeImage}" />`
+    )
+    .replace(
+      /<meta\s+property="og:image:url"\s+content="[\s\S]*?"\s*\/?>/i,
+      `<meta property="og:image:url" content="${safeImage}" />`
+    )
+    .replace(
+      /<meta\s+property="og:image:secure_url"\s+content="[\s\S]*?"\s*\/?>/i,
+      `<meta property="og:image:secure_url" content="${safeImage}" />`
+    )
+    .replace(
+      /<link\s+rel="image_src"\s+href="[\s\S]*?"\s*\/?>/i,
+      `<link rel="image_src" href="${safeImage}" />`
     )
     .replace(
       /<meta\s+name="twitter:title"\s+content="[\s\S]*?"\s*\/?>/i,

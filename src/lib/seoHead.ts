@@ -59,7 +59,7 @@ function upsertJsonLd(data: Record<string, unknown>): void {
 export function applyClientSeo(update: ClientSeoUpdate): void {
   try {
     const origin = window.location.origin;
-    const logoUrl = `${origin}/share-logo.jpg`;
+    const logoUrl = `${origin}/share-logo.jpg?v=2`;
 
     document.title = update.title;
 
@@ -87,6 +87,8 @@ export function applyClientSeo(update: ClientSeoUpdate): void {
     upsertMeta('property', 'og:title', update.title);
     upsertMeta('property', 'og:description', update.description);
     upsertMeta('property', 'og:image', logoUrl);
+    upsertMeta('property', 'og:image:url', logoUrl);
+    upsertMeta('property', 'og:image:secure_url', logoUrl);
 
     upsertMeta('name', 'twitter:title', update.title);
     upsertMeta('name', 'twitter:description', update.description);

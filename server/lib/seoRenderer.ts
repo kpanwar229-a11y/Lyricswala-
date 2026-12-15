@@ -124,6 +124,18 @@ export function applySeoToHtmlTemplate(templateHtml: string, meta: PageSeoMeta):
     .replace(
       /<meta\s+property="og:image"\s+content="[\s\S]*?"\s*\/?>/i,
       `<meta property="og:image" content="${safeImage}" />`
+    )
+    .replace(
+      /<meta\s+property="og:image:url"\s+content="[\s\S]*?"\s*\/?>/i,
+      `<meta property="og:image:url" content="${safeImage}" />`
+    )
+    .replace(
+      /<meta\s+property="og:image:secure_url"\s+content="[\s\S]*?"\s*\/?>/i,
+      `<meta property="og:image:secure_url" content="${safeImage}" />`
+    )
+    .replace(
+      /<link\s+rel="image_src"\s+href="[\s\S]*?"\s*\/?>/i,
+      `<link rel="image_src" href="${safeImage}" />`
     );
 
   // Twitter tags
@@ -173,7 +185,7 @@ export function applySeoToHtmlTemplate(templateHtml: string, meta: PageSeoMeta):
 export function buildHomepageSeoMeta(baseUrl: string, songs: Song[]): PageSeoMeta {
   const normalizedBase = baseUrl.replace(/\/+$/, '');
   const canonicalUrl = `${normalizedBase}/`;
-  const imageUrl = `${normalizedBase}/share-logo.jpg`;
+  const imageUrl = `${normalizedBase}/share-logo.jpg?v=2`;
 
   const categoryLinksHtml = PUBLIC_SEO_CATEGORIES.map((cat) => {
     const href = escapeHtml(getCategoryPath(cat));
@@ -227,7 +239,7 @@ export function buildCategorySeoMeta(
   const normalizedBase = baseUrl.replace(/\/+$/, '');
   const categoryPath = getCategoryPath(category);
   const canonicalUrl = `${normalizedBase}${categoryPath}`;
-  const imageUrl = `${normalizedBase}/share-logo.jpg`;
+  const imageUrl = `${normalizedBase}/share-logo.jpg?v=2`;
   const metaInfo = CATEGORY_SEO_META[category];
 
   const categorySongs = allSongs.filter((s) => s.category === category);
@@ -289,7 +301,7 @@ export function buildSongSeoMeta(
   const normalizedBase = baseUrl.replace(/\/+$/, '');
   const effective = getEffectiveSongSeo(song, allSongs);
   const canonicalUrl = `${normalizedBase}${effective.path}`;
-  const imageUrl = `${normalizedBase}/share-logo.jpg`;
+  const imageUrl = `${normalizedBase}/share-logo.jpg?v=2`;
   const categoryPath = getCategoryPath(song.category);
 
   const relatedSongs = allSongs
