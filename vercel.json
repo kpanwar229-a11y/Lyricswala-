@@ -54,7 +54,7 @@
       "destination": "/api/ssr?route=/my-show-playlist"
     },
     {
-      "source": "/((?!api/|assets/|src/|robots\\.txt|sitemap\\.xml|sitemap-live\\.xml|share-logo\\.jpg|google[a-z0-9]+\\.html).*)",
+      "source": "/((?!api/|assets/|src/|sw\\.js|robots\\.txt|sitemap\\.xml|sitemap-live\\.xml|share-logo\\.jpg|google[a-z0-9]+\\.html).*)",
       "destination": "/api/ssr"
     }
   ],
@@ -86,6 +86,23 @@
         {
           "key": "Cache-Control",
           "value": "public, max-age=3600"
+        }
+      ]
+    },
+    {
+      "source": "/sw.js",
+      "headers": [
+        {
+          "key": "Content-Type",
+          "value": "application/javascript; charset=utf-8"
+        },
+        {
+          "key": "Cache-Control",
+          "value": "no-cache, no-store, must-revalidate"
+        },
+        {
+          "key": "Service-Worker-Allowed",
+          "value": "/"
         }
       ]
     },

@@ -310,6 +310,20 @@ async function startServer() {
     }
   });
 
+  // Service worker file at site root (/sw.js)
+  app.get('/sw.js', (_req: Request, res: Response) => {
+    const publicFile = path.resolve(process.cwd(), 'public', 'sw.js');
+    const distFile = path.resolve(process.cwd(), 'dist', 'sw.js');
+    const filePath = fs.existsSync(publicFile) ? publicFile : distFile;
+    if (fs.existsSync(filePath)) {
+      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+      res.setHeader('Service-Worker-Allowed', '/');
+      res.type('application/javascript; charset=utf-8').sendFile(filePath);
+    } else {
+      res.status(404).end();
+    }
+  });
+
   // Public payment gateway configuration (never exposes secret keys)
   app.get('/api/payments/config', (_req: Request, res: Response) => {
     const mode = getPaymentGatewayMode();
